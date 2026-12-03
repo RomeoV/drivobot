@@ -10,7 +10,7 @@ const immutable = (url) => /\/jlpaint-[0-9a-f]+\.img$|\/unkernel-[^/]+\//.test(u
 const isImage = (url) => /\/jlpaint-[0-9a-f]+\.img$/.test(url.pathname);
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
-  await (await caches.open(CACHE)).addAll(PRECACHE);   // a first visit loads these before the worker runs
+  await (await caches.open(CACHE)).addAll(PRECACHE.map((u) => new Request(u, { cache: "no-cache" })));   // a first visit loads these before the worker runs
   await self.skipWaiting();
 })()));
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
@@ -30,10 +30,12 @@ async function cacheFirst(req) {
   return res;
 }
 
+// Revalidated with the server (a 304 when unchanged): GitHub Pages sends max-age=600, and the HTTP
+// cache could pair a new index.html with an old main.js for ten minutes after a deploy.
 async function networkFirst(req) {
   const cache = await caches.open(CACHE);
   try {
-    const res = await fetch(req);
+    const res = await fetch(req, { cache: "no-cache" });
     if (res.status === 200) await cache.put(req, res.clone());
     return res;
   } catch (err) {
