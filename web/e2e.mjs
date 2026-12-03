@@ -94,6 +94,10 @@ try {
   // the planner (an older deploy) says so in its status: skip, instead of waiting for a timeout.
   if (!/closed loop/.test(await status())) console.log(`[${secs()} s] no racing-line planner on this page: skipped`);
   else {
+    await page.evaluate(() => {   // the status must not change height (moving everything below it) while planning
+      const s = document.getElementById("status"); window.statusHeights = new Set();
+      setInterval(() => window.statusHeights.add(s.offsetHeight), 50);
+    });
     const loop = (i) => [0.5 + 0.32 * Math.cos(2 * Math.PI * i / 60), 0.58 + 0.28 * Math.sin(2 * Math.PI * i / 60) + 0.05 * Math.cos(6 * Math.PI * i / 60)];
     await page.mouse.move(...at(loop(0))); await page.mouse.down();
     for (let i = 1; i <= 60; i++) { await page.mouse.move(...at(loop(i))); await page.waitForTimeout(30); }
@@ -102,7 +106,7 @@ try {
     const planned = await page.waitForFunction(() => /converged/.test(document.getElementById("status").textContent), null, { timeout: 60_000 })
       .then(() => true, () => false);
     ok &&= planned;
-    console.log(`[${secs()} s] racing line ${planned ? "converged" : "did NOT converge"} after ${((Date.now() - t2) / 1000).toFixed(1)} s: ${(await status()).split("\n").pop()}`);
+    console.log(`[${secs()} s] racing line ${planned ? "converged" : "did NOT converge"} after ${((Date.now() - t2) / 1000).toFixed(1)} s: ${(await status()).trim().split("\n").slice(-2).join(" | ")}`);
     await page.screenshot({ path: shot.replace(/\.png$/, "-raceline.png") });
 
     const lap = async () => +(/Racing line: ([\d.]+) s lap/.exec(await status())?.[1] ?? NaN);
@@ -112,8 +116,11 @@ try {
       return m && +m[1] > t + 0.5;
     }, lap0, { timeout: 30_000 })).then(() => true, () => false);
     ok &&= replanned;
-    console.log(`[${secs()} s] grip 5 m/s²: ${replanned ? "replanned" : "NOT replanned"}, lap ${lap0} s → ${await lap()} s: ${(await status()).split("\n").pop()}`);
+    console.log(`[${secs()} s] grip 5 m/s²: ${replanned ? "replanned" : "NOT replanned"}, lap ${lap0} s → ${await lap()} s: ${(await status()).trim().split("\n").slice(-2).join(" | ")}`);
     await page.screenshot({ path: shot.replace(/\.png$/, "-replanned.png") });
+    const heights = await page.evaluate(() => [...window.statusHeights]);
+    ok &&= heights.length === 1;
+    console.log(`[${secs()} s] status height while planning: ${heights.join(", ")} px${heights.length === 1 ? "" : " (it JUMPS)"}`);
   }
 
   // Repeat visit: once the service worker has the whole image, the page must start offline.

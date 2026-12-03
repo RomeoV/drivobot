@@ -64,12 +64,14 @@ const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catc
 
 // Until the first frame: elapsed time, kernel console, app stderr. Then what the app prints
 // once a second: its frame time and frame rate.
-let report = "…", plan = "", frames = 0, exited = false, errors = "";
+let report = "…", plan = ["Racing line: draw a closed loop.", "\u00a0"], frames = 0, exited = false, errors = "";
 const mode = worker ? `worker, ${vm.transport}` : "inline";
 setInterval(() => {
   if (failed || exited) return;
   if (!frames) log(`Starting Julia… ${secs()} s [${mode}]\nkernel: ${consoleTail}${errors ? "\napp: " + errors : ""}`);
-  else log(`Running — drag to paint, draw a closed loop for a racetrack, tap the red bar to clear. Julia: ${report}.${plan}`);
+  else status.replaceChildren(   // fixed height: a static line (wraps the same way every time), then one row per changing line
+    ...[["Running — drag to paint, draw a closed loop for a racetrack, tap the red bar to clear."], [`Julia: ${report}.`, "row"],
+        [plan[0], "row"], [plan[1], "row"]].map(([t, cls = ""]) => Object.assign(document.createElement("div"), { className: cls, textContent: t + "\n" })));
 }, 1000);
 (async () => {   // stdout lines: `frame …` (the frame report), `lap …` (planning) and `ui {…}` (settings to render)
   let rest = "";
@@ -79,7 +81,7 @@ setInterval(() => {
     for (const l of lines) {
       const m = /^frame (\d+) ms, (\d+) fps|^lap ([\d.]+) s, step (\d+)( rejected)?, (\d+) ms, (\d+) ms in all(, done)?/.exec(l);
       if (m?.[1]) report = `${m[1]} ms per frame, ${m[2]} fps`;
-      else if (m) plan = `\nRacing line: ${m[3]} s lap, ${m[4]} SCP steps, ${m[7]} ms of planning since the last change (${m[6]} ms this frame)${m[8] ? ", converged" : "…"}`;
+      else if (m) plan = [`Racing line: ${m[3]} s lap${m[8] ? ", converged" : "…"}`, `${m[4]} SCP steps · ${m[7]} ms planning · ${m[6]} ms this frame`];
       else if (l.startsWith("ui ")) controls(JSON.parse(l.slice(3)));
     }
   }
