@@ -2,7 +2,7 @@
 # and publishes the page to GitHub Pages (Settings > Pages > Source: GitHub Actions).
 name: pages
 on:
-  push: { branches: [main] }
+  push:                  # every branch builds and tests; only main deploys
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }
