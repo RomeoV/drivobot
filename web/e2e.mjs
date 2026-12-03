@@ -67,6 +67,13 @@ try {
   }));
   console.log(`[${secs()} s] ~${fps.toFixed(1)} frames/s on this runner (top bar changes)`);
 
+  // The settings slider (JlPaint.Params via JSON): the thickest stroke paints well off its centre line.
+  const slider = page.locator("#controls input#thickness");
+  await slider.waitFor({ timeout: 10_000 });
+  await slider.evaluate((el) => { el.value = el.max; el.dispatchEvent(new Event("input")); });
+  const off = await page.evaluate(() => 22 / document.getElementById("screen").height);   // 22 px: inside 60, outside 18
+  stroke.push([0.5, 0.6 + off]); before.push(...await sample([[0.5, 0.6 + off]]));
+
   const box = await page.locator("#screen").boundingBox();
   const at = ([fx, fy]) => [box.x + fx * box.width, box.y + fy * box.height];
   await page.mouse.move(...at([0.25, 0.6])); await page.mouse.down();

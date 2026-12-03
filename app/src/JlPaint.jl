@@ -1,11 +1,13 @@
 """
 A tiny paint app: Cairo (strokes) and Luxor (the UI) draw into a buffer whose changed rows
 are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time once a second. Tap or drag to paint, tap the red bar to clear.
+Settings (`Params`, immutable) are edited with HTML controls on the page: JSON over stdin/stdout, see `Page`.
 `jlpaint --png out.png` renders a scripted stroke to a PNG instead (no framebuffer needed).
 """
 module JlPaint
 using Cairo
 import Luxor as L
+import JSON
 
 # --- Linux plumbing: raw syscalls only (same constants on x86_64 and aarch64) ---
 const O_RDWR, O_NONBLOCK = Cint(2), Cint(0o4000)
@@ -61,6 +63,35 @@ function poll!(p::Pointer, fds::Vector{Cint}, w::Int, h::Int)
     end
 end
 
+# --- Settings, edited on the web page: no parsing code, JSON.jl maps them to and from JSON ---
+JSON.@kwarg struct Params   # immutable: the page sends all fields, JSON.parse makes a new value
+    thickness::Float64 = 18.0
+end
+const UI = (thickness = (min = 2, max = 60),)   # how the page renders each field (a slider)
+
+say(s::String) = @ccall write(1::Cint, s::Cstring, sizeof(s)::Csize_t)::Cssize_t  # raw: no event loop flushes Julia's stdout
+
+# The page, over the app's stdin/stdout: on startup the app prints `ui {"params":…,"ui":…}`; the page
+# renders a control per field and, on each edit, sends all the params as one JSON line.
+struct Page
+    buf::Vector{UInt8}; chunk::Vector{UInt8}
+end
+function Page(params::Params)
+    @ccall fcntl(0::Cint, 4::Cint; O_NONBLOCK::Cint)::Cint   # F_SETFL: stdin without blocking
+    say(string("ui ", JSON.json((params = params, ui = UI)), "\n"))
+    return Page(UInt8[], zeros(UInt8, 4096))
+end
+function poll!(pg::Page, params::Params)   # the latest params from the page (or these)
+    while (n = @ccall read(0::Cint, pg.chunk::Ptr{UInt8}, length(pg.chunk)::Csize_t)::Cssize_t) > 0
+        append!(pg.buf, view(pg.chunk, 1:n))
+    end
+    while (i = findfirst(==(UInt8('\n')), pg.buf)) !== nothing
+        line = String(pg.buf[1:i-1]); deleteat!(pg.buf, 1:i)
+        params = try JSON.parse(line, Params) catch; println(Core.stderr, "jlpaint: ignored settings: ", line); params end
+    end
+    return params
+end
+
 # --- The app: strokes with Cairo, the UI with Luxor, all drawn straight into the frame ---
 # Only what changes is redrawn: a stroke segment, and the bar (copied back from a cached image,
 # then the star on top); `dirty` tracks the rows to write to the framebuffer.
@@ -69,15 +100,16 @@ mutable struct App
     frame::Matrix{UInt32}; ctx::CairoContext   # the screen; layout matches the framebuffer
     lux::L.Drawing                             # Luxor's current drawing, drawing into ctx
     barimg::Matrix{UInt32}                     # the bar without the star, rendered once
+    params::Params
     last::Union{Nothing,Tuple{Float64,Float64}}
     dirty::UnitRange{Int}                      # rows changed since the last present
 end
-function App(w::Int, h::Int)
+function App(w::Int, h::Int, params::Params = Params())
     frame = zeros(UInt32, w, h)  # column-major (w, h) == row-major rows of w pixels
     ctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
     lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
     lux.surface, lux.cr = ctx.surface, ctx
-    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), nothing, 1:0)
+    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0)
     background!(a)
     a.barimg = a.frame[:, 1:bar(a)]
     return a
@@ -106,10 +138,11 @@ function step!(a::App, p::Pointer, t::Float64)
         background!(a); a.last = nothing
     elseif active
         c = a.ctx
-        set_source_rgb(c, hue(t)...); set_line_width(c, 18); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
+        set_source_rgb(c, hue(t)...); set_line_width(c, a.params.thickness); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
         x0, y0 = something(a.last, (p.x, p.y))
         move_to(c, x0, y0); line_to(c, p.x, p.y); stroke(c)
-        touch!(a, floor(Int, min(y0, p.y)) - 10, ceil(Int, max(y0, p.y)) + 10)
+        r = ceil(Int, a.params.thickness / 2) + 2
+        touch!(a, floor(Int, min(y0, p.y)) - r, ceil(Int, max(y0, p.y)) + r)
         a.last = p.down ? (p.x, p.y) : nothing
     else
         a.last = nothing
@@ -127,17 +160,17 @@ function run_fb()
     fb = Fb("/dev/fb0")
     fb.fd < 0 && (println(Core.stderr, "jlpaint: cannot open /dev/fb0"); return Cint(1))
     a, p, fds, t0 = App(fb.w, fb.h), Pointer(0, 0, false, false), open_inputs(), time_ns()
+    pg = Page(a.params)
     work, frames, report = UInt64(0), 0, time_ns()
     while true
         start = time_ns()
-        poll!(p, fds, a.w, a.h)
+        poll!(p, fds, a.w, a.h); a.params = poll!(pg, a.params)
         step!(a, p, (start - t0) / 1e9)
         present(fb, a.frame, a.dirty); a.dirty = 1:0
         dt = time_ns() - start
         work += dt; frames += 1
         if start - report > 1_000_000_000                         # frame time and rate, once a second, on stdout
-            msg = string("frame ", round(Int, work / frames / 1e6), " ms, ", round(Int, frames / ((start - report) / 1e9)), " fps\n")
-            @ccall write(1::Cint, msg::Cstring, sizeof(msg)::Csize_t)::Cssize_t  # a raw write: no event loop runs to flush Julia's stdout
+            say(string("frame ", round(Int, work / frames / 1e6), " ms, ", round(Int, frames / ((start - report) / 1e9)), " fps\n"))
             work, frames, report = UInt64(0), 0, start
         end
         @ccall usleep(max(0, 16_000 - Int(dt ÷ 1000))::Cuint)::Cint

@@ -71,10 +71,32 @@ setInterval(() => {
   if (!frames) log(`Starting Julia… ${secs()} s [${mode}]\nkernel: ${consoleTail}${errors ? "\napp: " + errors : ""}`);
   else log(`Running — tap or drag to paint, tap the red bar to clear. Julia: ${report}.`);
 }, 1000);
-(async () => {
-  for await (const chunk of app.stdout.pipeThrough(new TextDecoderStream()))
-    for (const m of chunk.matchAll(/frame (\d+) ms, (\d+) fps/g)) report = `${m[1]} ms per frame, ${m[2]} fps`;
+(async () => {   // stdout lines: `frame …` (the frame report) and `ui {…}` (settings to render)
+  let rest = "";
+  for await (const chunk of app.stdout.pipeThrough(new TextDecoderStream())) {
+    const lines = (rest + chunk).split("\n");
+    rest = lines.pop();
+    for (const l of lines) {
+      const m = /^frame (\d+) ms, (\d+) fps/.exec(l);
+      if (m) report = `${m[1]} ms per frame, ${m[2]} fps`;
+      else if (l.startsWith("ui ")) controls(JSON.parse(l.slice(3)));
+    }
+  }
 })().catch(fail);
+
+// The app's settings as HTML controls (a slider per field; JlPaint.UI says the ranges). On each edit
+// all the params go to the app's stdin as one JSON line: JSON.parse(line, Params) on the other end.
+const stdin = app.stdin.getWriter();
+function controls({ params, ui }) {
+  const box = document.getElementById("controls");
+  box.replaceChildren();
+  for (const [name, { min, max }] of Object.entries(ui)) {
+    const label = Object.assign(document.createElement("label"), { textContent: name, htmlFor: name });
+    const input = Object.assign(document.createElement("input"), { type: "range", id: name, min, max, step: "any", value: params[name] });
+    input.addEventListener("input", () => { params[name] = +input.value; stdin.write(JSON.stringify(params) + "\n").catch(fail); });
+    box.append(label, input);
+  }
+}
 (async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })().catch(fail);
 app.ended.then((e) => { exited = true; log(`App exited after ${secs()} s (${JSON.stringify(e)}): ${errors}`); }, fail);
 

@@ -24,6 +24,10 @@ and reads touch input from evdev.
   cached, and the page then starts offline.
 - `web/`: the page; `main.js` boots unkernel, mounts the image, runs the app, and bridges
   the canvas to the framebuffer and touch input.
+- Settings (example: stroke thickness): `JlPaint.Params` is an immutable struct; JSON.jl maps it to
+  and from JSON, so there is no parsing code. The app prints `ui {"params":…,"ui":…}` on startup,
+  `main.js` renders a slider per field, and on each edit sends all params as a JSON line to the
+  app's stdin (`JSON.parse(line, Params)`). Trim-safe and JET-clean.
 - `vendor/Luxor.jl`: Luxor 4.6.0 patched for `--trim`: fixes a typo (`Cairo.stroke_preserve_transformed`
   -> `stroke_transformed_preserve`, which threw with stroke scaling on), asserts the `ptr` type in the
   current-drawing check, `grestore` checks for an empty color stack instead of printing the caught
