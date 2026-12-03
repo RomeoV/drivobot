@@ -2,8 +2,8 @@
 
 Turns a `juliac --bundle` directory into a small ext4 image (label `jlpaint`) for the page:
 drops shared libraries the app never loads (found by running it once with LD_DEBUG) and
-build-time/doc files, strips the rest, adds the host's glibc under glibc/, checks the result
-renders the same PNG, then mkfs.
+build-time/doc files, strips the rest, adds the host's glibc under glibc/ and its C.UTF-8
+locale under locale/, checks the result renders the same PNG, then mkfs.
 """
 import hashlib, os, re, shutil, subprocess, sys, tempfile
 
@@ -57,6 +57,10 @@ for p in sorted(loaded):
         name = {"ld-linux-aarch64.so.1": name}.get(name, re.sub(r"(\.so\.\d+).*", r"\1", name))
         copy(p, f"{root}/glibc/{name}")
         print("glibc:", name)
+
+# The C.UTF-8 locale (about 400 KiB): glibc needs its data files, and without them Julia warns
+# "failed to select UTF-8 encoding, using ASCII". The page sets LOCPATH to it.
+shutil.copytree("/usr/lib/locale/C.utf8", f"{root}/locale/C.utf8")
 
 # Drop static symbol tables and debug info; `dlsym` only needs the dynamic symbols that
 # --strip-unneeded keeps. The executable itself is left alone.
