@@ -1,8 +1,9 @@
 // Usage: node web/bench.mjs IMAGE [ARGS…] — runs the app (`jlpaint ARGS`, default `--png /tmp/x.png`) under
 // unkernel in Node, as the page does, and prints its output: the planner's per-step timings under emulation.
 // UK_CPUS=N boots N CPUs; UK_RUN="cmd" runs that instead, with
-// the host file UK_STDIN on its stdin (untested so far). Needs Node 24+ (JSPI).
-import { createKernel } from "unkernel/node";
+// the host file UK_STDIN on its stdin. Needs Node 24+ (JSPI).
+// UK_MODULE=path/to/unkernel/js/node.ts: an unkernel source build instead of the npm package.
+const { createKernel } = await import(process.env.UK_MODULE ?? "unkernel/node");
 import fs from "node:fs";
 const [img, ...args] = process.argv.slice(2);
 const vm = await createKernel({ cpus: +(process.env.UK_CPUS ?? 1), memoryMiB: 512, disks: [{ kind: "file", path: img }] });
