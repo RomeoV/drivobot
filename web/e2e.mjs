@@ -13,7 +13,8 @@ let served = 0, cut = 0;
 const server = http.createServer((q, s) => {
   const f = path.join(root, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
   if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
-  const size = fs.statSync(f).size, h = { "Content-Type": types[path.extname(f)] ?? "application/octet-stream", "Accept-Ranges": "bytes", ETag: `"${size}"` };
+  const size = fs.statSync(f).size, h = { "Content-Type": types[path.extname(f)] ?? "application/octet-stream", "Accept-Ranges": "bytes", ETag: `"e2e-${size}"`,
+    ...(f.endsWith(".gz") && { "Content-Encoding": "gzip" }) };   // as GitHub Pages serves .gz files
   const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? "");
   const [a, b] = m ? [+m[1], m[2] ? +m[2] : size - 1] : [0, size - 1];
   s.writeHead(m ? 206 : 200, { ...h, "Content-Length": b - a + 1, ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }) });

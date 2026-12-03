@@ -47,19 +47,20 @@ async function image(req) {
   const hit = await (await caches.open(CACHE)).match(req.url);
   if (!range) return hit ?? fetch(req);
   const l = hit ? null : download(req.url);
-  const size = hit ? +hit.headers.get("Content-Length") : await l.size.catch(() => null);
-  if (size === null) return retried(req);   // no .gz next to the image: plain Range requests
+  const head = hit ? hit.headers : await l.head.catch(() => null);
+  if (head === null) return retried(req);
+  const size = +head.get("Content-Length");
   const a = +range[1], b = range[2] ? Math.min(+range[2], size - 1) : size - 1;
   let body;
   if (hit) body = (await hit.blob()).slice(a, b + 1);
   else {
     while (l.have <= b && !l.failed) await l.tick;
-    if (l.failed) return retried(req);
+    if (l.failed) return retried(req);   // e.g. no .gz next to the image: plain Range requests
     body = l.read(a, b + 1);
   }
   return new Response(body, { status: 206, headers: {
     "Content-Type": "application/octet-stream", "Content-Length": String(b - a + 1),
-    "Content-Range": `bytes ${a}-${b}/${size}`, "Accept-Ranges": "bytes", ETag: `"${size}"`,
+    "Content-Range": `bytes ${a}-${b}/${size}`, "Accept-Ranges": "bytes", ETag: head.get("ETag") ?? "",
   } });
 }
 
@@ -71,7 +72,9 @@ function download(url) {
   const l = { chunks: [], have: 0, failed: false };
   let wake; const sleep = () => { l.tick = new Promise((r) => (wake = r)); };
   sleep();
-  l.size = fetch(url, { method: "HEAD" }).then((r) => r.ok ? +r.headers.get("Content-Length") : Promise.reject());
+  // The image's size and ETag. Every answer carries this ETag: unkernel treats a changed one as a
+  // modified disk and fails its reads, so it must match a fallback Range request's.
+  l.head = fetch(url, { method: "HEAD", cache: "no-store" }).then((r) => r.ok ? r.headers : Promise.reject());
   l.read = (a, b) => {   // bytes [a, b) from the chunks so far
     const out = new Uint8Array(b - a);
     let off = 0;
@@ -87,7 +90,7 @@ function download(url) {
       try {
         const res = await fetch(url + ".gz", { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const r = res.body.pipeThrough(new DecompressionStream("gzip")).getReader();
+        const r = (await gunzip(res.body)).getReader();
         for (let pos = 0; ;) {
           const { done, value } = await r.read();
           if (done) break;
@@ -95,19 +98,32 @@ function download(url) {
           pos += value.length;
           if (skip < value.length) { l.chunks.push(value.subarray(skip)); l.have = pos; wake(); sleep(); }
         }
-        if (l.have !== await l.size) throw new Error("short download");
+        const head = await l.head;
+        if (l.have !== +head.get("Content-Length")) throw new Error("short download");
         const cache = await caches.open(CACHE);
         for (const k of await cache.keys()) if (isImage(new URL(k.url))) await cache.delete(k);   // older builds
-        await cache.put(url, new Response(new Blob(l.chunks), { headers: { "Content-Length": String(l.have) } }));
+        await cache.put(url, new Response(new Blob(l.chunks), { headers: { "Content-Length": String(l.have), ETag: head.get("ETag") ?? "" } }));
         downloads.delete(url);
         return;
       } catch (err) {
-        if (attempt === 5) { l.failed = true; downloads.delete(url); wake(); return console.warn("image download failed:", err); }
+        if (attempt === 5) { l.failed = true; wake(); return console.warn("image download failed:", err); }
         await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));
       }
     }
   })();
   return l;
+}
+
+// Gunzip a stream, unless the browser already has: GitHub Pages serves .gz files with
+// Content-Encoding: gzip. (The image itself starts with zeros, never the gzip magic 1f 8b.)
+async function gunzip(body) {
+  const r = body.getReader(), first = await r.read();
+  const stream = new ReadableStream({
+    start(c) { if (!first.done) c.enqueue(first.value); },
+    async pull(c) { const { done, value } = await r.read(); done ? c.close() : c.enqueue(value); },
+    cancel(e) { return r.cancel(e); },
+  });
+  return !first.done && first.value[0] === 0x1f && first.value[1] === 0x8b ? stream.pipeThrough(new DecompressionStream("gzip")) : stream;
 }
 
 // A Range request to the network, retried: unkernel's HTTP disk does not retry, and one failed read
