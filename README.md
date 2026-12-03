@@ -8,12 +8,14 @@ and reads touch input from evdev.
 - `app/`: `JlPaint`, the app: strokes with Cairo.jl, the UI layer (rounded bar, spinning star,
   Julia logo, cursor) with Luxor drawing into the same Cairo context. Drag to paint, tap the red bar to clear.
   A stroke that closes on itself becomes a 12 m wide racetrack (0.5 m per pixel), and its racing line is
-  planned live: one SCP step per frame, drawn coloured by speed, each step's lap time printed for the page.
-  `jlpaint --png out.png` paints a scripted track and plans it instead, without a framebuffer.
+  planned live: SCP steps within a 25 ms budget per frame, drawn coloured by speed, the lap time and
+  planning time printed for the page. Sliders for grip (μg), braking and the lap time vs jerk weight
+  (log₁₀ λ) replan it live, warm-started from the current line (`RaceLine.retarget!`).
+  `jlpaint --png out.png` paints a scripted track, plans it and replans it with less grip, without a framebuffer.
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress
   along a Fourier-fitted centerline, lateral offset, s = T²), optimized by sequential convex programming,
   one SOCP per step (Clarabel), with a ratio-test trust region on the exact objective.
-- `tools/jet.jl`: JET checks: package errors, and runtime dispatch reachable from `@main`
+- `tools/jet.jl`: JET checks: package errors (JlPaint, RaceLine), and runtime dispatch reachable from `@main` and from the planner
   (what `--trim` rejects).
 - `tools/mkimage.py`: turns the `juliac --bundle` output into a small ext4 image: unused
   shared libraries and docs dropped, the rest stripped, glibc added, checked to render the

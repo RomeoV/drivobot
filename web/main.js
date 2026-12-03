@@ -77,9 +77,9 @@ setInterval(() => {
     const lines = (rest + chunk).split("\n");
     rest = lines.pop();
     for (const l of lines) {
-      const m = /^frame (\d+) ms, (\d+) fps|^lap ([\d.]+) s, step (\d+)( rejected)?, (\d+) ms(, done)?/.exec(l);
+      const m = /^frame (\d+) ms, (\d+) fps|^lap ([\d.]+) s, step (\d+)( rejected)?, (\d+) ms, (\d+) ms in all(, done)?/.exec(l);
       if (m?.[1]) report = `${m[1]} ms per frame, ${m[2]} fps`;
-      else if (m) plan = `\nRacing line: ${m[3]} s lap after ${m[4]} SCP steps (${m[6]} ms the last)${m[7] ? ", converged" : "…"}`;
+      else if (m) plan = `\nRacing line: ${m[3]} s lap, ${m[4]} SCP steps, ${m[7]} ms of planning since the last change (${m[6]} ms this frame)${m[8] ? ", converged" : "…"}`;
       else if (l.startsWith("ui ")) controls(JSON.parse(l.slice(3)));
     }
   }
@@ -92,9 +92,11 @@ function controls({ params, ui }) {
   const box = document.getElementById("controls");
   box.replaceChildren();
   for (const [name, { min, max }] of Object.entries(ui)) {
-    const label = Object.assign(document.createElement("label"), { textContent: name, htmlFor: name });
+    const label = Object.assign(document.createElement("label"), { htmlFor: name });
+    const show = () => label.textContent = `${name.replaceAll("_", " ")} ${(+params[name]).toPrecision(3)}`;
     const input = Object.assign(document.createElement("input"), { type: "range", id: name, min, max, step: "any", value: params[name] });
-    input.addEventListener("input", () => { params[name] = +input.value; stdin.write(JSON.stringify(params) + "\n").catch(fail); });
+    input.addEventListener("input", () => { params[name] = +input.value; show(); stdin.write(JSON.stringify(params) + "\n").catch(fail); });
+    show();
     box.append(label, input);
   }
 }

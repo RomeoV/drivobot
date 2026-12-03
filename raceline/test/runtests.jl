@@ -29,3 +29,14 @@ end
     @test pb.solver.kktsystem.kktsolver.b == 18           # 2 × (2 variables × 4-block stencil reach) + 2
     @test laptime(solve!(pb)) ≈ laptime(solve!(pq)) rtol = 1e-4
 end
+
+@testset "retarget!: less grip, replanned from the current line" begin
+    pl = solve!(Planner(demo_track(), Params(λ = 10.0)))
+    T0, steps = laptime(pl), pl.iters
+    retarget!(pl, Params(λ = 10.0, μg = 6.0))
+    @test !pl.done && laptime(pl) > T0                 # the same line, rescaled to the new limit
+    T1 = laptime(pl)
+    solve!(pl)
+    @test pl.done && laptime(pl) <= T1 && pl.iters < steps + 10
+    @test laptime(pl) ≈ laptime(solve!(Planner(demo_track(), Params(λ = 10.0, μg = 6.0)))) rtol = 0.02
+end

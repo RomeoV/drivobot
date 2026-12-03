@@ -19,7 +19,7 @@ module RaceLine
 using LinearAlgebra, SparseArrays, StaticArrays
 import Clarabel
 
-export Track, Params, Planner, BandedKKT, step!, solve!, positions, speeds, laptime
+export Track, Params, Planner, BandedKKT, step!, solve!, retarget!, positions, speeds, laptime
 
 include("bandedkkt.jl")
 
@@ -317,6 +317,23 @@ function step!(pl::Planner)
     pl.δu = min(scale * pl.δu, 0.2tr.L); pl.δn = min(scale * pl.δn, tr.w)
     pl.done = pred < 1e-3 * pl.f || pl.iters >= 50 || pl.δn < 1e-4 * tr.w
     return accept
+end
+
+"""
+    retarget!(pl, prm)
+
+New parameters (same `N`), replanned from the current line: it stays feasible, since the limits
+only rescale time and `s` is recomputed as the smallest feasible value. The objective's
+normalization (J0, s0) is kept, so λ means the same before and after.
+"""
+function retarget!(pl::Planner, prm::Params)
+    prm.N == pl.prm.N || throw(ArgumentError("retarget!: N must not change"))
+    pl.prm = prm
+    J, s = exact(positions(pl.tr, pl.θ, pl.n), prm)
+    pl.s, pl.f = s, objective(pl, J, s)
+    pl.δu, pl.δn = 0.05pl.tr.L, pl.tr.w / 4
+    pl.iters, pl.done = 0, false
+    return pl
 end
 
 solve!(pl::Planner) = (while !pl.done; step!(pl); end; pl)

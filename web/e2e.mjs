@@ -101,6 +101,18 @@ try {
   console.log(`[${secs()} s] racing line ${planned ? "converged" : "did NOT converge"} after ${((Date.now() - t2) / 1000).toFixed(1)} s: ${(await status()).split("\n").pop()}`);
   await page.screenshot({ path: shot.replace(/\.png$/, "-raceline.png") });
 
+  // A slider replans live: less grip, a slower lap.
+  const lap = async () => +/Racing line: ([\d.]+) s lap/.exec(await status())[1];
+  const lap0 = await lap();
+  await page.locator("#grip").fill("5");
+  const replanned = planned && await page.waitForFunction((t) => {
+    const m = /Racing line: ([\d.]+) s lap.*converged/.exec(document.getElementById("status").textContent);
+    return m && +m[1] > t + 0.5;
+  }, lap0, { timeout: 120_000 }).then(() => true, () => false);
+  ok &&= replanned;
+  console.log(`[${secs()} s] grip 5 m/s²: ${replanned ? "replanned" : "NOT replanned"}, lap ${lap0} s → ${await lap().catch(() => "?")} s: ${(await status()).split("\n").pop()}`);
+  await page.screenshot({ path: shot.replace(/\.png$/, "-replanned.png") });
+
   // Repeat visit: once the service worker has the whole image, the page must start offline.
   const cached = () => page.evaluate(async () =>   // (in worker mode the page itself never requests the image)
     (await (await caches.open("drivobot-v1")).keys()).some((k) => /jlpaint-[0-9a-f]+\.img$/.test(k.url)));

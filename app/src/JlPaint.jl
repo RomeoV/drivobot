@@ -4,11 +4,11 @@ are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time o
 Drag to paint, tap the red bar to clear. A stroke that closes on itself becomes a racetrack, and
 its racing line is planned live: one SCP step per frame (RaceLine), each printed on stdout.
 Settings (`Params`, immutable) are edited with HTML controls on the page: JSON over stdin/stdout, see `Page`.
-`jlpaint --png out.png` paints a scripted track, plans it, and writes a PNG (no framebuffer needed).
+`jlpaint --png out.png` paints a scripted track, plans it, replans it with less grip, and writes a PNG (no framebuffer needed).
 """
 module JlPaint
 using Cairo, StaticArrays
-using RaceLine: RaceLine, Track, Planner, positions, speeds, laptime
+using RaceLine: RaceLine, Track, Planner, retarget!, positions, speeds, laptime
 import Luxor as L
 import JSON
 const V2 = SVector{2,Float64}
@@ -71,8 +71,13 @@ end
 # --- Settings, edited on the web page: no parsing code, JSON.jl maps them to and from JSON ---
 JSON.@kwarg struct Params   # immutable: the page sends all fields, JSON.parse makes a new value
     thickness::Float64 = 18.0
+    grip::Float64 = 9.81        # m/s², the largest total acceleration (μg)
+    braking::Float64 = 8.0      # m/s², the largest deceleration
+    time_vs_jerk::Float64 = 1.0 # log₁₀ λ: the weight of lap time against jerk
 end
-const UI = (thickness = (min = 2, max = 60),)   # how the page renders each field (a slider)
+const UI = (thickness = (min = 2, max = 60), grip = (min = 3, max = 20), braking = (min = 2, max = 15),
+            time_vs_jerk = (min = -1, max = 3))   # how the page renders each field (a slider)
+planner_params(p::Params) = RaceLine.Params(μg = p.grip, a_brake = p.braking, λ = exp10(p.time_vs_jerk))
 
 say(s::String) = @ccall write(1::Cint, s::Cstring, sizeof(s)::Csize_t)::Cssize_t  # raw: no event loop flushes Julia's stdout
 
@@ -110,13 +115,14 @@ mutable struct App
     dirty::UnitRange{Int}                      # rows changed since the last present
     stroke::Vector{V2}                         # the stroke being drawn
     pl::Union{Nothing,Planner{RaceLine.QDLDLKKT}}   # the racing line being planned
+    plan_ns::UInt64                            # compute time since the track or the settings changed
 end
 function App(w::Int, h::Int, params::Params = Params())
     frame = zeros(UInt32, w, h)  # column-major (w, h) == row-major rows of w pixels
     ctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
     lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
     lux.surface, lux.cr = ctx.surface, ctx
-    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing)
+    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing, UInt64(0))
     background!(a)
     a.barimg = a.frame[:, 1:bar(a)]
     return a
@@ -143,7 +149,9 @@ function finish_stroke!(a::App)
     pts = a.stroke
     len = sum(i -> hypot((pts[i+1] - pts[i])...), 1:length(pts)-1; init = 0.0)
     if length(pts) > 10 && len > 400 && hypot((pts[end] - pts[1])...) < 0.25len
-        a.pl = Planner(Track([MPP * q for q in pts], WIDTH), RaceLine.Params(λ = 10.0))
+        t0 = time_ns()
+        a.pl = Planner(Track([MPP * q for q in pts], WIDTH), planner_params(a.params))
+        a.plan_ns = time_ns() - t0
         scene!(a)
     end
     empty!(a.stroke)
@@ -172,16 +180,27 @@ function scene!(a::App)   # the track and the current racing line, coloured by s
     flush!(a); touch!(a, 1, a.h)
 end
 
-"One SCP step on the current plan, then redraw; reports the lap time and the step's time."
-function plan!(a::App)
+"New settings; a planned line is replanned from where it is."
+function settings!(a::App, p::Params)
+    p == a.params && return
+    a.params = p
+    pl = a.pl
+    pl === nothing || (retarget!(pl, planner_params(p)); a.plan_ns = 0)
+end
+"SCP steps until converged or this frame's budget is spent; one status line per frame."
+function plan!(a::App; budget_ns = 25_000_000)
     pl = a.pl
     pl === nothing && return
     pl.done && return
-    t0 = time_ns()
-    ok = RaceLine.step!(pl)
-    ms = round(Int, (time_ns() - t0) / 1e6)
+    t0, ok = time_ns(), true
+    while !pl.done && time_ns() - t0 < budget_ns
+        ok = RaceLine.step!(pl)
+    end
+    dt = time_ns() - t0
+    a.plan_ns += dt
     scene!(a)
-    say(string("lap ", round(laptime(pl), digits = 2), " s, step ", pl.iters, ok ? "" : " rejected", ", ", ms, " ms", pl.done ? ", done" : "", "\n"))
+    say(string("lap ", round(laptime(pl), digits = 2), " s, step ", pl.iters, ok ? "" : " rejected", ", ",
+               round(Int, dt / 1e6), " ms, ", round(Int, a.plan_ns / 1e6), " ms in all", pl.done ? ", done" : "", "\n"))
 end
 
 function step!(a::App, p::Pointer, t::Float64)
@@ -220,7 +239,7 @@ function run_fb()
     work, frames, report = UInt64(0), 0, time_ns()
     while true
         start = time_ns()
-        poll!(p, fds, a.w, a.h); a.params = poll!(pg, a.params)
+        poll!(p, fds, a.w, a.h); settings!(a, poll!(pg, a.params))
         step!(a, p, (start - t0) / 1e9)
         present(fb, a.frame, a.dirty); a.dirty = 1:0
         dt = time_ns() - start
@@ -241,6 +260,9 @@ function run_png(path::String)
         step!(a, p, i / 10)
     end
     a.pl === nothing && (say("no track\n"); return Cint(1))
+    while !a.pl.done; plan!(a); end
+    q = a.params                                           # then a slider: less grip, replanned
+    settings!(a, Params(q.thickness, 6.0, q.braking, q.time_vs_jerk))
     while !a.pl.done; plan!(a); end
     write_to_png(a.ctx.surface, path)
     return Cint(0)
