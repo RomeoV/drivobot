@@ -6,15 +6,21 @@ kernel compiled to WebAssembly in the browser, and the app draws with Cairo into
 and reads touch input from evdev.
 
 - `app/`: `JlPaint`, the app: strokes with Cairo.jl, the UI layer (rounded bar, spinning star,
-  Julia logo, cursor) with Luxor drawing into the same Cairo context. Tap or drag to paint, tap the red bar to clear.
-  `jlpaint --png out.png` renders a scripted stroke instead, without a framebuffer.
+  Julia logo, cursor) with Luxor drawing into the same Cairo context. Drag to paint, tap the red bar to clear.
+  A stroke that closes on itself becomes a 12 m wide racetrack (0.5 m per pixel), and its racing line is
+  planned live: one SCP step per frame, drawn coloured by speed, each step's lap time printed for the page.
+  `jlpaint --png out.png` paints a scripted track and plans it instead, without a framebuffer.
+- `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress
+  along a Fourier-fitted centerline, lateral offset, s = T²), optimized by sequential convex programming,
+  one SOCP per step (Clarabel), with a ratio-test trust region on the exact objective.
 - `tools/jet.jl`: JET checks: package errors, and runtime dispatch reachable from `@main`
   (what `--trim` rejects).
 - `tools/mkimage.py`: turns the `juliac --bundle` output into a small ext4 image: unused
   shared libraries and docs dropped, the rest stripped, glibc added, checked to render the
   same PNG. unkernel reads it with HTTP Range requests; `web/build.sh` also ships it gzipped.
 - `web/e2e.mjs`: CI browser test: serves the site, opens it as a phone in Chromium, checks a
-  stroke gets painted, and logs startup time and frame rate.
+  stroke gets painted and a closed loop's racing line converges, and logs startup time, frame rate
+  and planning time.
 - `web/e2e-upgrade.mjs`: CI test of a deploy under a visitor who has the old service worker: one
   reload must boot under the new one.
 - `web/sw.js`: service worker caching everything: the page and unkernel's files (pre-cached), and
@@ -39,6 +45,11 @@ and reads touch input from evdev.
   libraries are not `dlopen`ed in `__init__` but on first use, found through `LD_LIBRARY_PATH`.
 - `vendor/Cairo.jl`: Cairo.jl 1.1.1 creating each context's Pango layout on first use, so drawing
   without text never loads Pango, HarfBuzz and GLib. With both, the app loads 44 libraries instead of 89.
+- `vendor/Clarabel.jl`: Clarabel 0.11.1 cut down for `--trim` (and to load on Julia 1.14 at all, which
+  GenericLinearAlgebra prevented): `Solver{T,K}` is built by its constructor with concrete fields, `K` being
+  the KKT solver type; only zero, nonnegative and second-order cones, held as `Union`s so calls on them are
+  union-split; no MOI wrapper, JSON, chordal decomposition, PSD/exponential/power cones, printing or
+  TimerOutputs. `vendor/QDLDL.jl`: QDLDL 0.4.1 with concrete `RefValue` fields.
 - `vendor/LazyJLLWrappers.jl`: LazyJLLWrappers 1.2.7 patched for `--trim`: lazy library
   paths are a `const` `ArtifactLibPath <: Libdl.LazyLibraryCallback` (the pattern of
   `SuiteSparseLibPath` in SparseArrays 1.14, accepted by JuliaC since 7255a7f) instead of an

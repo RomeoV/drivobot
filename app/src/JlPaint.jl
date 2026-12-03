@@ -1,13 +1,18 @@
 """
 A tiny paint app: Cairo (strokes) and Luxor (the UI) draw into a buffer whose changed rows
-are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time once a second. Tap or drag to paint, tap the red bar to clear.
+are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time once a second.
+Drag to paint, tap the red bar to clear. A stroke that closes on itself becomes a racetrack, and
+its racing line is planned live: one SCP step per frame (RaceLine), each printed on stdout.
 Settings (`Params`, immutable) are edited with HTML controls on the page: JSON over stdin/stdout, see `Page`.
-`jlpaint --png out.png` renders a scripted stroke to a PNG instead (no framebuffer needed).
+`jlpaint --png out.png` paints a scripted track, plans it, and writes a PNG (no framebuffer needed).
 """
 module JlPaint
-using Cairo
+using Cairo, StaticArrays
+using RaceLine: RaceLine, Track, Planner, positions, speeds, laptime
 import Luxor as L
 import JSON
+const V2 = SVector{2,Float64}
+const MPP, WIDTH = 0.5, 12.0    # metres per pixel, track width in metres
 
 # --- Linux plumbing: raw syscalls only (same constants on x86_64 and aarch64) ---
 const O_RDWR, O_NONBLOCK = Cint(2), Cint(0o4000)
@@ -103,13 +108,15 @@ mutable struct App
     params::Params
     last::Union{Nothing,Tuple{Float64,Float64}}
     dirty::UnitRange{Int}                      # rows changed since the last present
+    stroke::Vector{V2}                         # the stroke being drawn
+    pl::Union{Nothing,Planner}   # the racing line being planned
 end
 function App(w::Int, h::Int, params::Params = Params())
     frame = zeros(UInt32, w, h)  # column-major (w, h) == row-major rows of w pixels
     ctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
     lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
     lux.surface, lux.cr = ctx.surface, ctx
-    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0)
+    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing)
     background!(a)
     a.barimg = a.frame[:, 1:bar(a)]
     return a
@@ -131,11 +138,57 @@ function background!(a::App)  # the whole screen: background, Julia logo, the ba
     flush!(a); touch!(a, 1, a.h)
 end
 
+"A stroke is a loop if it is long and ends near where it started; then it becomes the track."
+function finish_stroke!(a::App)
+    pts = a.stroke
+    len = sum(i -> hypot((pts[i+1] - pts[i])...), 1:length(pts)-1; init = 0.0)
+    if length(pts) > 10 && len > 400 && hypot((pts[end] - pts[1])...) < 0.25len
+        a.pl = Planner(Track([MPP * q for q in pts], WIDTH), RaceLine.Params(λ = 10.0))
+        scene!(a)
+    end
+    empty!(a.stroke)
+end
+
+px(q::V2) = q / MPP
+function scene!(a::App)   # the track and the current racing line, coloured by speed (blue slow, red fast)
+    background!(a)
+    pl = a.pl::Planner
+    c = a.ctx
+    set_line_join(c, Cairo.CAIRO_LINE_JOIN_ROUND)
+    for k in 0:300
+        q = px(RaceLine.centerline(pl.tr, k / 300)[1])
+        k == 0 ? move_to(c, q...) : line_to(c, q...)
+    end
+    set_source_rgb(c, 0.25, 0.25, 0.28); set_line_width(c, WIDTH / MPP); stroke_preserve(c)
+    set_source_rgb(c, 0.5, 0.5, 0.5); set_line_width(c, 1); stroke(c)
+    p, v = positions(pl), speeds(pl)
+    lo, hi = extrema(v)
+    set_line_width(c, 4); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
+    for k in eachindex(p)
+        f = (v[k] - lo) / max(hi - lo, 1e-9)
+        set_source_rgb(c, f, 0.3, 1 - f)
+        move_to(c, px(p[k])...); line_to(c, px(p[mod1(k + 1, end)])...); stroke(c)
+    end
+    flush!(a); touch!(a, 1, a.h)
+end
+
+"One SCP step on the current plan, then redraw; reports the lap time and the step's time."
+function plan!(a::App)
+    pl = a.pl
+    pl === nothing && return
+    pl.done && return
+    t0 = time_ns()
+    ok = RaceLine.step!(pl)
+    ms = round(Int, (time_ns() - t0) / 1e6)
+    scene!(a)
+    say(string("lap ", round(laptime(pl), digits = 2), " s, step ", pl.iters, ok ? "" : " rejected", ", ", ms, " ms", pl.done ? ", done" : "", "\n"))
+end
+
 function step!(a::App, p::Pointer, t::Float64)
     active = p.down || p.pressed
     p.pressed = false
     if active && p.y < bar(a)
-        background!(a); a.last = nothing
+        background!(a); a.last = nothing; a.pl = nothing; empty!(a.stroke)
     elseif active
         c = a.ctx
         set_source_rgb(c, hue(t)...); set_line_width(c, a.params.thickness); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
@@ -144,9 +197,12 @@ function step!(a::App, p::Pointer, t::Float64)
         r = ceil(Int, a.params.thickness / 2) + 2
         touch!(a, floor(Int, min(y0, p.y)) - r, ceil(Int, max(y0, p.y)) + r)
         a.last = p.down ? (p.x, p.y) : nothing
+        push!(a.stroke, V2(p.x, p.y))
     else
         a.last = nothing
     end
+    p.down || isempty(a.stroke) || finish_stroke!(a)
+    plan!(a)
     b = bar(a)                                                     # the bar: cached image, then the star
     copyto!(a.frame, 1, a.barimg, 1, length(a.barimg)); mark_dirty!(a)
     L.gsave()
@@ -179,10 +235,13 @@ end
 
 function run_png(path::String)
     a, p = App(400, 600), Pointer(0, 0, false, false)
-    for i in 0:40                                          # a scripted wavy stroke
-        p.x, p.y, p.down = 40 + 8i, 300 + 80sin(i / 6), i < 40
+    for i in 0:80                                          # a scripted closed stroke, then plan it
+        φ = 2π * min(i, 72) / 72
+        p.x, p.y, p.down = 200 + 150cos(φ) + 25cos(3φ), 340 + 220sin(φ) - 40sin(2φ)^2, i < 72
         step!(a, p, i / 10)
     end
+    a.pl === nothing && (say("no track\n"); return Cint(1))
+    while !a.pl.done; plan!(a); end
     write_to_png(a.ctx.surface, path)
     return Cint(0)
 end

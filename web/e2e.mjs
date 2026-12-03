@@ -89,6 +89,18 @@ try {
     .catch(() => { ok = false; console.log("the app's frame report never arrived"); });
   console.log(`[${secs()} s] ${await status()}`);
 
+  // A closed loop becomes a racetrack; its racing line is planned live, one SCP step per frame.
+  const loop = (i) => [0.5 + 0.32 * Math.cos(2 * Math.PI * i / 60), 0.58 + 0.28 * Math.sin(2 * Math.PI * i / 60) + 0.05 * Math.cos(6 * Math.PI * i / 60)];
+  await page.mouse.move(...at(loop(0))); await page.mouse.down();
+  for (let i = 1; i <= 60; i++) { await page.mouse.move(...at(loop(i))); await page.waitForTimeout(30); }
+  await page.mouse.up();
+  const t2 = Date.now();
+  const planned = await page.waitForFunction(() => /converged/.test(document.getElementById("status").textContent), null, { timeout: 240_000 })
+    .then(() => true, () => false);
+  ok &&= planned;
+  console.log(`[${secs()} s] racing line ${planned ? "converged" : "did NOT converge"} after ${((Date.now() - t2) / 1000).toFixed(1)} s: ${(await status()).split("\n").pop()}`);
+  await page.screenshot({ path: shot.replace(/\.png$/, "-raceline.png") });
+
   // Repeat visit: once the service worker has the whole image, the page must start offline.
   const cached = () => page.evaluate(async () =>   // (in worker mode the page itself never requests the image)
     (await (await caches.open("drivobot-v1")).keys()).some((k) => /jlpaint-[0-9a-f]+\.img$/.test(k.url)));

@@ -64,21 +64,22 @@ const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catc
 
 // Until the first frame: elapsed time, kernel console, app stderr. Then what the app prints
 // once a second: its frame time and frame rate.
-let report = "…", frames = 0, exited = false, errors = "";
+let report = "…", plan = "", frames = 0, exited = false, errors = "";
 const mode = worker ? `worker, ${vm.transport}` : "inline";
 setInterval(() => {
   if (failed || exited) return;
   if (!frames) log(`Starting Julia… ${secs()} s [${mode}]\nkernel: ${consoleTail}${errors ? "\napp: " + errors : ""}`);
-  else log(`Running — tap or drag to paint, tap the red bar to clear. Julia: ${report}.`);
+  else log(`Running — drag to paint, draw a closed loop for a racetrack, tap the red bar to clear. Julia: ${report}.${plan}`);
 }, 1000);
-(async () => {   // stdout lines: `frame …` (the frame report) and `ui {…}` (settings to render)
+(async () => {   // stdout lines: `frame …` (the frame report), `lap …` (planning) and `ui {…}` (settings to render)
   let rest = "";
   for await (const chunk of app.stdout.pipeThrough(new TextDecoderStream())) {
     const lines = (rest + chunk).split("\n");
     rest = lines.pop();
     for (const l of lines) {
-      const m = /^frame (\d+) ms, (\d+) fps/.exec(l);
-      if (m) report = `${m[1]} ms per frame, ${m[2]} fps`;
+      const m = /^frame (\d+) ms, (\d+) fps|^lap ([\d.]+) s, step (\d+)( rejected)?, (\d+) ms(, done)?/.exec(l);
+      if (m?.[1]) report = `${m[1]} ms per frame, ${m[2]} fps`;
+      else if (m) plan = `\nRacing line: ${m[3]} s lap after ${m[4]} SCP steps (${m[6]} ms the last)${m[7] ? ", converged" : "…"}`;
       else if (l.startsWith("ui ")) controls(JSON.parse(l.slice(3)));
     }
   }
