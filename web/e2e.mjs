@@ -1,10 +1,10 @@
-// Usage: node web/e2e.mjs SITE_DIR [SCREENSHOT]
+// Usage: node web/e2e.mjs SITE_DIR [SCREENSHOT] [QUERY]   e.g. QUERY "?worker=0"
 // Serves the site like GitHub Pages (with Range requests), opens it as a phone in Chromium,
 // waits for the app's first frame, draws a stroke, and checks the stroke changed the canvas.
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
 import { chromium, devices } from "playwright";
 
-const [root, shot = "e2e.png"] = process.argv.slice(2);
+const [root, shot = "e2e.png", query = ""] = process.argv.slice(2);
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
 const server = http.createServer((q, s) => {
   const f = path.join(root, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
@@ -15,7 +15,7 @@ const server = http.createServer((q, s) => {
   s.writeHead(m ? 206 : 200, { ...h, "Content-Length": b - a + 1, ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }) });
   fs.createReadStream(f, { start: a, end: b }).pipe(s);
 }).listen(0);
-const url = `http://localhost:${server.address().port}/`;
+const url = `http://localhost:${server.address().port}/${query}`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ ...devices["Pixel 7"] });
@@ -27,7 +27,7 @@ const t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1);
 let ok = false;
 try {
   await page.goto(url);
-  await page.waitForFunction(() => /Running|exited|failed|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 300_000 });
+  await page.waitForFunction(() => /Running|exited|Error|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 300_000 });
   console.log(`[${secs()} s] ${await status()}`);
   if (!/Running/.test(await status())) throw new Error("app did not start");
 

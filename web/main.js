@@ -8,6 +8,11 @@ const status = document.getElementById("status");
 const canvas = document.getElementById("screen");
 const ctx = canvas.getContext("2d");
 const log = (s) => { status.textContent = s; console.log(s); };
+const t0 = performance.now(), secs = () => Math.round((performance.now() - t0) / 1000);
+const fail = (e) => { failed = true; log(`Error after ${secs()} s: ${e?.stack ?? e}`); };
+let failed = false;
+addEventListener("error", (e) => fail(e.error ?? e.message));
+addEventListener("unhandledrejection", (e) => fail(e.reason));
 
 const support = await checkSupport();
 if (!support.ok) throw log("Unsupported browser:\n" + support.problems.join("\n"));
@@ -17,13 +22,16 @@ const size = { width: Math.floor(r.width / 8) * 8, height: Math.floor(r.height /
 canvas.width = size.width; canvas.height = size.height;
 
 log("Booting Linux…");
+const worker = new URLSearchParams(location.search).get("worker") !== "0";
 const vm = await createKernel({
-  worker: new URLSearchParams(location.search).get("worker") !== "0",
+  worker,
   display: size,
   memoryMiB: 512,
   disks: [{ kind: "http", url: new URL("jlpaint.img", location.href).href, readOnly: true }],  // /dev/wda, label jlpaint
-  onProgress: (p) => log(`Booting Linux… (${p.stage})`),
+  onProgress: (p) => log(`Booting Linux… (${p.stage}, ${secs()} s)`),
 });
+let consoleTail = "";   // the kernel console's last line, shown while starting
+vm.onOutput((b) => { consoleTail = (consoleTail + new TextDecoder().decode(b)).split(/\r?\n/).filter(Boolean).slice(-1)[0] ?? ""; });
 
 log("Starting Julia…");
 const run = [
@@ -32,21 +40,24 @@ const run = [
   "ln -sf /mnt/jl/glibc/ld-linux-aarch64.so.1 /lib/",   // the binary's ELF interpreter path
   "LD_LIBRARY_PATH=/mnt/jl/glibc exec /mnt/jl/bin/jlpaint",
 ].join(" && ");
-const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" });
+const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catch((e) => { fail(e); throw e; });
 
-// The app prints "frame N ms" once a second: show it with the page's own frame rate.
-let guestMs = "…", drawn = 0, exited = false;
+// Until the first frame: elapsed time, kernel console, app stderr. Then: the app prints
+// "frame N ms" once a second, shown with the page's own frame rate.
+let guestMs = "…", drawn = 0, frames = 0, exited = false, errors = "";
+const mode = worker ? `worker, ${vm.transport}` : "inline";
 setInterval(() => {
-  if (!exited) log(`Running — tap or drag to paint, tap the red bar to clear. Frame: ${guestMs} ms in Julia, ${drawn} fps shown.`);
+  if (failed || exited) return;
+  if (!frames) log(`Starting Julia… ${secs()} s [${mode}]\nkernel: ${consoleTail}${errors ? "\napp: " + errors : ""}`);
+  else log(`Running — tap or drag to paint, tap the red bar to clear. Frame: ${guestMs} ms in Julia, ${drawn} fps shown.`);
   drawn = 0;
 }, 1000);
 (async () => {
   for await (const chunk of app.stdout.pipeThrough(new TextDecoderStream()))
     for (const m of chunk.matchAll(/frame (\d+) ms/g)) guestMs = m[1];
-})();
-let errors = "";
-(async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })();
-app.ended.then((e) => { exited = true; log(`App exited (${JSON.stringify(e)}): ${errors}`); });
+})().catch(fail);
+(async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })().catch(fail);
+app.ended.then((e) => { exited = true; log(`App exited after ${secs()} s (${JSON.stringify(e)}): ${errors}`); }, fail);
 
 // Draw only frames the guest produced, into one reused ImageData.
 const img = new ImageData(size.width, size.height);
@@ -56,9 +67,9 @@ const img = new ImageData(size.width, size.height);
     const f = await vm.readFrame(img.data);
     if (!f) continue;
     ctx.putImageData(f.data === img.data ? img : new ImageData(f.data, f.width, f.height), 0, 0);
-    drawn++;
+    drawn++; frames++;
   }
-})();
+})().catch(fail);
 
 // Pointer (mouse or finger) -> absolute tablet events, normalised to [0, 1].
 const point = (e) => {

@@ -40,6 +40,7 @@ jobs:
         run: |
           (cd web && npx playwright install --with-deps chromium)
           node web/e2e.mjs site e2e.png
+          node web/e2e.mjs site e2e-inline.png "?worker=0"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screenshots, path: "*.png" }
