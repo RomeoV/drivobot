@@ -1,0 +1,28 @@
+// Usage: node web/e2e-upgrade.mjs SITE_DIR — a deploy while a visitor has the old service worker:
+// visit, swap in a new sw.js, reload once; the page must boot under the new worker (a stale one
+// would serve the disk image its old way).
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { chromium } from "playwright";
+const root = process.argv[2]; let swText = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+const tag = (v) => swText + `\nself.addEventListener("message", (e) => e.ports[0]?.postMessage("${v}"));`;
+let current = tag("old");
+const server = http.createServer((q, s) => {
+  const p = new URL(q.url, "http://x").pathname.replace(/\/$/, "/index.html");
+  if (p === "/sw.js") { s.writeHead(200, { "Content-Type": "text/javascript" }); return s.end(current); }
+  const f = path.join(root, p); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
+  const size = fs.statSync(f).size, m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? "");
+  const [a, b] = m ? [+m[1], m[2] ? +m[2] : size - 1] : [0, size - 1];
+  s.writeHead(m ? 206 : 200, { "Content-Type": f.endsWith("js") ? "text/javascript" : f.endsWith("wasm") ? "application/wasm" : f.endsWith("html") ? "text/html" : "application/octet-stream", "Content-Length": b - a + 1, ETag: '"x"', ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }), ...(f.endsWith(".gz") && { "Content-Encoding": "gzip" }) });
+  fs.createReadStream(f, { start: a, end: b }).pipe(s);
+}).listen(0);
+const b = await chromium.launch(), page = await b.newPage();
+const url = `http://localhost:${server.address().port}/`;
+const ready = () => page.waitForFunction(() => /Running|exited|Error/.test(document.getElementById("status").textContent), null, { timeout: 120000 });
+await page.goto(url); await ready();
+current = tag("new");   // deploy
+await page.reload(); await ready();
+// the controller's script as installed: compare against the old text via the registration's active worker
+const marker = await page.evaluate(() => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = (e) => r(e.data); navigator.serviceWorker.controller.postMessage({ ping: 1 }, [c.port2]); setTimeout(() => r("no reply"), 2000); }));
+const status = await page.textContent("#status");
+console.log("after a deploy and one reload: booted under the", marker, "service worker;", status);
+await b.close(); server.close();
+process.exit(marker === "new" && /Running/.test(status) ? 0 : 1);

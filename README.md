@@ -15,6 +15,8 @@ and reads touch input from evdev.
   same PNG. unkernel reads it with HTTP Range requests; `web/build.sh` also ships it gzipped.
 - `web/e2e.mjs`: CI browser test: serves the site, opens it as a phone in Chromium, checks a
   stroke gets painted, and logs startup time and frame rate.
+- `web/e2e-upgrade.mjs`: CI test of a deploy under a visitor who has the old service worker: one
+  reload must boot under the new one.
 - `web/sw.js`: service worker caching everything: the page and unkernel's files (pre-cached), and
   the content-addressed disk image. The app reads nearly all of the image at startup, so the
   worker downloads it once as `.img.gz` (a third of the size), decompresses it as it arrives, and

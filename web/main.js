@@ -5,13 +5,16 @@
 import { checkSupport, createKernel, BTN_LEFT } from "./unkernel/web.mjs";   // web/build.sh versions this path
 
 // Cache everything we can (sw.js): after one full visit the page loads without the network. The
-// service worker also retries the disk's Range requests, so boot only once it controls the page
-// (on a first visit that takes a moment; give up waiting after 5 s).
+// service worker also serves the disk image, so boot only once the current one controls the page:
+// on a first visit, or after a deploy (a stale worker would serve the disk its old way), wait for
+// it to take over, at most 5 s. Offline, the update check fails and the cached worker stays.
 await (async () => {
   const sw = navigator.serviceWorker;
   if (!sw) return;
-  await sw.register("sw.js").catch((e) => console.warn("no service worker:", e));
-  if (!sw.controller) await Promise.race([new Promise((r) => sw.addEventListener("controllerchange", r, { once: true })), new Promise((r) => setTimeout(r, 5000))]);
+  const reg = await sw.register("sw.js").catch((e) => console.warn("no service worker:", e));
+  await reg?.update().catch(() => {});
+  if (!sw.controller || reg?.installing || reg?.waiting)
+    await Promise.race([new Promise((r) => sw.addEventListener("controllerchange", r, { once: true })), new Promise((r) => setTimeout(r, 5000))]);
 })();
 
 const status = document.getElementById("status");
