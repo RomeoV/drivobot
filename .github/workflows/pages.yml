@@ -36,12 +36,23 @@ jobs:
         with: { node-version: 24 }
       - name: Site
         run: web/build.sh jlpaint.img site
-      - name: Browser test (Chromium as a phone; the page, unkernel and the app end to end)
+      - uses: actions/cache@v4   # the browser for the tests, per Playwright version
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
+      - name: Browser for the tests (headless shell only; system libraries only if missing)
+        working-directory: web
         run: |
-          (cd web && npx playwright install --with-deps chromium)
-          node web/e2e.mjs site e2e.png
-          node web/e2e.mjs site e2e-inline.png "?worker=0"
-          E2E_FLAKY=5 node web/e2e.mjs site e2e-flaky.png   # every 5th range response cut off
+          npx playwright install --only-shell chromium
+          node -e 'require("playwright").chromium.launch().then((b) => b.close())' || npx playwright install-deps chromium
+      - name: Browser tests (Chromium as a phone; the page, unkernel and the app end to end)
+        run: |   # in parallel, each with its own server and browser
+          node web/e2e.mjs site e2e.png > e2e-worker.log 2>&1 & a=$!
+          node web/e2e.mjs site e2e-inline.png "?worker=0" > e2e-inline.log 2>&1 & b=$!
+          E2E_FLAKY=5 node web/e2e.mjs site e2e-flaky.png > e2e-flaky.log 2>&1 & c=$!   # every 5th range response cut off
+          s=0; for p in $a $b $c; do wait $p || s=1; done
+          for f in e2e-worker.log e2e-inline.log e2e-flaky.log; do echo "== $f"; cat $f; done
+          exit $s
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screenshots, path: "*.png" }

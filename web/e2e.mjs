@@ -44,18 +44,18 @@ try {
     return pts.map(([x, y]) => [...g.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data.slice(0, 3)]);
   }, pts);
   const stroke = [[0.3, 0.6], [0.5, 0.6], [0.7, 0.6]];
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(1000);
   const before = await sample(stroke);
 
   // Rough frame rate: how often the top bar (which animates) changes.
   const fps = await page.evaluate(() => new Promise((done) => {
     const c = document.getElementById("screen"), g = c.getContext("2d");
-    let last = "", n = 0, end = performance.now() + 5000;
+    let last = "", n = 0, end = performance.now() + 3000;
     (function tick() {
       const d = g.getImageData(0, 0, c.width, Math.max(1, c.height / 10 | 0)).data;
       let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
       if (String(h) !== last) { n++; last = String(h); }
-      performance.now() < end ? requestAnimationFrame(tick) : done(n / 5);
+      performance.now() < end ? requestAnimationFrame(tick) : done(n / 3);
     })();
   }));
   console.log(`[${secs()} s] ~${fps.toFixed(1)} frames/s on this runner (top bar changes)`);
