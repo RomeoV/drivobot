@@ -64,7 +64,8 @@ try {
     ok = after.every((p, j) => p.some((v, k) => Math.abs(v - before[j][k]) > 40));
   }
   console.log(`[${secs()} s] stroke ${ok ? "painted" : "NOT painted"}; image bytes fetched: ${(fetched / 2 ** 20).toFixed(1)} MiB`);
-  await page.waitForTimeout(2500);
+  await page.waitForFunction(() => /Julia: \d+ ms/.test(document.getElementById("status").textContent), null, { timeout: 10_000 })
+    .catch(() => { ok = false; console.log("the app's frame report never arrived"); });
   console.log(`[${secs()} s] ${await status()}`);
 } catch (e) {
   console.log(`[${secs()} s] ${e.message}; status: ${await status().catch(() => "?")}`);

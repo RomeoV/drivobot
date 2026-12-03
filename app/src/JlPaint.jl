@@ -135,8 +135,9 @@ function run_fb()
         present(fb, a.frame, a.dirty); a.dirty = 1:0
         dt = time_ns() - start
         work += dt; frames += 1
-        if start - report > 1_000_000_000                         # frame time, once a second, on stdout
-            println(Core.stdout, "frame ", round(Int, work / frames / 1e6), " ms")
+        if start - report > 1_000_000_000                         # frame time and rate, once a second, on stdout
+            msg = string("frame ", round(Int, work / frames / 1e6), " ms, ", round(Int, frames / ((start - report) / 1e9)), " fps\n")
+            @ccall write(1::Cint, msg::Cstring, sizeof(msg)::Csize_t)::Cssize_t  # a raw write: no event loop runs to flush Julia's stdout
             work, frames, report = UInt64(0), 0, start
         end
         @ccall usleep(max(0, 16_000 - Int(dt ÷ 1000))::Cuint)::Cint

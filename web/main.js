@@ -27,6 +27,7 @@ const vm = await createKernel({
   worker,
   display: size,
   memoryMiB: 512,
+  // web/build.sh renames the image to jlpaint-<content hash>.img, so caches never mix two builds.
   disks: [{ kind: "http", url: new URL("jlpaint.img", location.href).href, readOnly: true }],  // /dev/wda, label jlpaint
   onProgress: (p) => log(`Booting Linux… (${p.stage}, ${secs()} s)`),
 });
@@ -38,23 +39,22 @@ const run = [
   "mkdir -p /mnt/jl /lib",
   "mount -o ro LABEL=jlpaint /mnt/jl",
   "ln -sf /mnt/jl/glibc/ld-linux-aarch64.so.1 /lib/",   // the binary's ELF interpreter path
-  "LD_LIBRARY_PATH=/mnt/jl/glibc exec /mnt/jl/bin/jlpaint",
+  "LC_ALL=C.UTF-8 LD_LIBRARY_PATH=/mnt/jl/glibc exec /mnt/jl/bin/jlpaint",
 ].join(" && ");
 const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catch((e) => { fail(e); throw e; });
 
-// Until the first frame: elapsed time, kernel console, app stderr. Then: the app prints
-// "frame N ms" once a second, shown with the page's own frame rate.
-let guestMs = "…", drawn = 0, frames = 0, exited = false, errors = "";
+// Until the first frame: elapsed time, kernel console, app stderr. Then what the app prints
+// once a second: its frame time and frame rate.
+let report = "…", frames = 0, exited = false, errors = "";
 const mode = worker ? `worker, ${vm.transport}` : "inline";
 setInterval(() => {
   if (failed || exited) return;
   if (!frames) log(`Starting Julia… ${secs()} s [${mode}]\nkernel: ${consoleTail}${errors ? "\napp: " + errors : ""}`);
-  else log(`Running — tap or drag to paint, tap the red bar to clear. Frame: ${guestMs} ms in Julia, ${drawn} fps shown.`);
-  drawn = 0;
+  else log(`Running — tap or drag to paint, tap the red bar to clear. Julia: ${report}.`);
 }, 1000);
 (async () => {
   for await (const chunk of app.stdout.pipeThrough(new TextDecoderStream()))
-    for (const m of chunk.matchAll(/frame (\d+) ms/g)) guestMs = m[1];
+    for (const m of chunk.matchAll(/frame (\d+) ms, (\d+) fps/g)) report = `${m[1]} ms per frame, ${m[2]} fps`;
 })().catch(fail);
 (async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })().catch(fail);
 app.ended.then((e) => { exited = true; log(`App exited after ${secs()} s (${JSON.stringify(e)}): ${errors}`); }, fail);
@@ -67,7 +67,7 @@ const img = new ImageData(size.width, size.height);
     const f = await vm.readFrame(img.data);
     if (!f) continue;
     ctx.putImageData(f.data === img.data ? img : new ImageData(f.data, f.width, f.height), 0, 0);
-    drawn++; frames++;
+    frames++;
   }
 })().catch(fail);
 
