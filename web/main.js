@@ -15,6 +15,7 @@ await (async () => {
   await reg?.update().catch(() => {});
   if (!sw.controller || reg?.installing || reg?.waiting)
     await Promise.race([new Promise((r) => sw.addEventListener("controllerchange", r, { once: true })), new Promise((r) => setTimeout(r, 5000))]);
+  console.info(`service worker ready after ${Math.round(performance.now())} ms`);
 })();
 
 const status = document.getElementById("status");

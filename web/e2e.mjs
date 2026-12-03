@@ -32,7 +32,7 @@ const engine = process.env.E2E_BROWSER ?? "chromium";
 const browser = await pw[engine].launch();
 const { viewport, deviceScaleFactor } = pw.devices["Pixel 7"];   // Firefox has no mobile emulation
 const page = await browser.newPage(engine === "chromium" ? pw.devices["Pixel 7"] : { viewport, deviceScaleFactor });
-page.on("console", (m) => { if (/error|warn/.test(m.type()) && !/willReadFrequently/.test(m.text())) console.log(`[console.${m.type()}]`, m.text()); });
+page.on("console", (m) => { if ((/error|warn/.test(m.type()) || /^service worker ready/.test(m.text())) && !/willReadFrequently/.test(m.text())) console.log(`[console.${m.type()}]`, m.text()); });
 let fetched = 0;   // disk image bytes from the network: the page's own requests, or the service worker's
 page.context().on("response", (r) => { if (/\.img(\.gz)?$/.test(r.url()) && r.request().method() === "GET" && !r.fromServiceWorker()) fetched += +(r.headers()["content-length"] ?? 0); });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
