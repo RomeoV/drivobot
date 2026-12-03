@@ -29,7 +29,7 @@ jobs:
       - name: juliac --trim
         run: juliac --output-exe jlpaint --bundle build --trim=safe --experimental app
       - name: Smoke test
-        run: ./build/bin/jlpaint --png jlpaint.png
+        run: JULIA_NUM_THREADS=1,1 ./build/bin/jlpaint --png jlpaint.png   # the planner on a thread of its own, as on the page
       - name: Disk image
         run: python3 tools/mkimage.py build jlpaint.img
       - uses: actions/setup-node@v7

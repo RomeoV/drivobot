@@ -9,7 +9,7 @@ const [img, ...args] = process.argv.slice(2);
 const vm = await createKernel({ cpus: +(process.env.UK_CPUS ?? 1), memoryMiB: 512, disks: [{ kind: "file", path: img }] });
 const run = [
   "mkdir -p /mnt/jl /lib", "mount -o ro LABEL=jlpaint /mnt/jl", "ln -sf /mnt/jl/glibc/ld-linux-aarch64.so.1 /lib/",
-  `JLLWRAPPERS_LAZY=1 LC_ALL=C.UTF-8 LOCPATH=/mnt/jl/locale LD_LIBRARY_PATH=/mnt/jl/glibc:$(printf '%s:' /mnt/jl/share/julia/artifacts/*/lib) /mnt/jl/bin/jlpaint ${(args.length ? args : ["--png", "/tmp/x.png"]).join(" ")}`,
+  `JULIA_NUM_THREADS=1,1 JLLWRAPPERS_LAZY=1 LC_ALL=C.UTF-8 LOCPATH=/mnt/jl/locale LD_LIBRARY_PATH=/mnt/jl/glibc:$(printf '%s:' /mnt/jl/share/julia/artifacts/*/lib) /mnt/jl/bin/jlpaint ${(args.length ? args : ["--png", "/tmp/x.png"]).join(" ")}`,
 ].join(" && ");
 const t0 = Date.now();
 const p = await vm.spawn("sh", ["-c", process.env.UK_RUN ?? run], { pty: false, user: "root" });

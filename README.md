@@ -8,8 +8,10 @@ and reads touch input from evdev.
 - `app/`: `JlPaint`, the app: strokes with Cairo.jl, the UI layer (rounded bar, spinning star,
   Julia logo, cursor) with Luxor drawing into the same Cairo context. Drag to paint, tap the red bar to clear.
   A stroke that closes on itself becomes a 12 m wide racetrack (0.5 m per pixel), and its racing line is
-  planned live: SCP steps within a 25 ms budget per frame, drawn coloured by speed, the lap time and
-  planning time printed for the page. Sliders for grip (μg), braking and the lap time vs jerk weight
+  planned live on a thread of its own (`JULIA_NUM_THREADS=1,1`: the UI on the interactive thread), so
+  drawing never waits for a solve: each SCP step is drawn coloured by speed, the lap time and planning
+  time printed for the page. The page boots the kernel on 2 CPUs; that needs a cross-origin isolated
+  page, which the service worker provides (its responses carry COOP/COEP; a first visit reloads once). Sliders for grip (μg), braking and the lap time vs jerk weight
   (log₁₀ λ) replan it live, warm-started from the current line (`RaceLine.retarget!`).
   `jlpaint --png out.png` paints a scripted track, plans it and replans it with less grip, without a framebuffer.
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress

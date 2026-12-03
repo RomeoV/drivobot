@@ -32,7 +32,7 @@ const engine = process.env.E2E_BROWSER ?? "chromium";
 const browser = await pw[engine].launch();
 const { viewport, deviceScaleFactor } = pw.devices["Pixel 7"];   // Firefox has no mobile emulation
 const page = await browser.newPage(engine === "chromium" ? pw.devices["Pixel 7"] : { viewport, deviceScaleFactor });
-page.on("console", (m) => { if ((/error|warn/.test(m.type()) || /^service worker ready/.test(m.text())) && !/willReadFrequently/.test(m.text())) console.log(`[console.${m.type()}]`, m.text()); });
+page.on("console", (m) => { if ((/error|warn/.test(m.type()) || /^service worker ready|^kernel: /.test(m.text())) && !/willReadFrequently/.test(m.text())) console.log(`[console.${m.type()}]`, m.text()); });
 let fetched = 0;   // disk image bytes from the network: the page's own requests, or the service worker's
 page.context().on("response", (r) => { if (/\.img(\.gz)?$/.test(r.url()) && r.request().method() === "GET" && !r.fromServiceWorker()) fetched += +(r.headers()["content-length"] ?? 0); });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
@@ -44,6 +44,9 @@ try {
   await page.waitForFunction(() => /Running|exited|Error|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 60_000 });
   console.log(`[${secs()} s] ${await status()}`);
   if (!/Running/.test(await status())) throw new Error("app did not start");
+  const isolated = await page.evaluate(() => crossOriginIsolated);   // (sw.js's headers): the kernel gets 2 CPUs
+  ok = isolated || /^https?:/.test(root);   // a deployed site may be an older build
+  console.log(`[${secs()} s] cross-origin isolated: ${isolated}`);
 
   // Canvas samples, in canvas pixels, at fractions of its size.
   const sample = (pts) => page.evaluate((pts) => {
@@ -79,12 +82,14 @@ try {
   await page.mouse.move(...at([0.25, 0.6])); await page.mouse.down();
   for (let i = 0; i <= 30; i++) { await page.mouse.move(...at([0.25 + i * 0.5 / 30, 0.6])); await page.waitForTimeout(50); }
   await page.mouse.up();
-  for (let i = 0; i < 60 && !ok; i++) {
+  let painted = false;
+  for (let i = 0; i < 60 && !painted; i++) {
     await page.waitForTimeout(500);
     const after = await sample(stroke);
-    ok = after.every((p, j) => p.some((v, k) => Math.abs(v - before[j][k]) > 40));
+    painted = after.every((p, j) => p.some((v, k) => Math.abs(v - before[j][k]) > 40));
   }
-  console.log(`[${secs()} s] stroke ${ok ? "painted" : "NOT painted"}; image bytes fetched: ${(fetched / 2 ** 20).toFixed(1)} MiB${flaky ? `; ${cut} of ${served} image responses cut off` : ""}`);
+  ok &&= painted;
+  console.log(`[${secs()} s] stroke ${painted ? "painted" : "NOT painted"}; image bytes fetched: ${(fetched / 2 ** 20).toFixed(1)} MiB${flaky ? `; ${cut} of ${served} image responses cut off` : ""}`);
   await page.waitForFunction(() => /Julia: \d+ ms/.test(document.getElementById("status").textContent), null, { timeout: 10_000 })
     .catch(() => { ok = false; console.log("the app's frame report never arrived"); });
   console.log(`[${secs()} s] ${await status()}`);

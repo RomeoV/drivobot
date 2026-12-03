@@ -4,6 +4,8 @@
 //    their bytes are in. Once complete it is cached whole and Range requests are sliced from that.
 //  - Other immutable files (unkernel-<version>/*) are served cache-first.
 //  - Everything else (index.html, main.js) is network-first, falling back to the cache.
+//  - Every answer gets the headers that make the page cross-origin isolated (GitHub Pages cannot
+//    send them), so the kernel can run on several CPUs (SharedArrayBuffer).
 const CACHE = "drivobot-v1";
 const PRECACHE = [];   // the page and unkernel's files, filled in by web/build.sh
 const immutable = (url) => /\/jlpaint-[0-9a-f]+\.img$|\/unkernel-[^/]+\//.test(url.pathname);
@@ -18,8 +20,15 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  e.respondWith(isImage(url) ? image(e.request) : immutable(url) ? cacheFirst(e.request) : networkFirst(e.request));
+  e.respondWith((isImage(url) ? image(e.request) : immutable(url) ? cacheFirst(e.request) : networkFirst(e.request)).then(isolated));
 });
+
+function isolated(res) {
+  const headers = new Headers(res.headers);
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 
 async function cacheFirst(req) {
   const cache = await caches.open(CACHE);

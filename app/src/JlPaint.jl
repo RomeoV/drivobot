@@ -2,7 +2,8 @@
 A tiny paint app: Cairo (strokes) and Luxor (the UI) draw into a buffer whose changed rows
 are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time once a second.
 Drag to paint, tap the red bar to clear. A stroke that closes on itself becomes a racetrack, and
-its racing line is planned live: one SCP step per frame (RaceLine), each printed on stdout.
+its racing line is planned live (RaceLine) on a thread of its own, so drawing never waits for a
+solve: SCP steps there, each sent back to the UI as a `Plan`, drawn, and printed on stdout.
 Settings (`Params`, immutable) are edited with HTML controls on the page: JSON over stdin/stdout, see `Page`.
 `jlpaint --png out.png` paints a scripted track, plans it, replans it with less grip, and writes a PNG (no framebuffer needed).
 """
@@ -102,6 +103,34 @@ function poll!(pg::Page, params::Params)   # the latest params from the page (or
     return params
 end
 
+# --- The planner thread. With two threads (JULIA_NUM_THREADS=1,1: the UI on the interactive one)
+# it runs alongside the UI; with one, it yields after every step. ---
+struct Job    # UI → planner: plan a new track, or (tr === nothing) replan with new params; or stop
+    gen::Int; tr::Union{Nothing,Track}; prm::RaceLine.Params; stop::Bool
+end
+struct Plan   # planner → UI, after each SCP step
+    gen::Int; p::Vector{V2}; v::Vector{Float64}; lap::Float64
+    iters::Int; ok::Bool; done::Bool; step_ns::UInt64; total_ns::UInt64
+end
+function planner(jobs::Channel{Job}, plans::Channel{Plan})
+    pl, gen, total = nothing, 0, UInt64(0)
+    while true
+        while isready(jobs) || pl === nothing || pl.done   # idle: wait for a job
+            j = take!(jobs)
+            t0, gen = time_ns(), j.gen
+            tr = j.tr
+            pl = j.stop ? nothing : tr !== nothing ? Planner(tr, j.prm) : pl === nothing ? nothing : retarget!(pl, j.prm)
+            total = time_ns() - t0
+        end
+        cur, t0 = pl::Planner{RaceLine.QDLDLKKT}, time_ns()
+        ok = RaceLine.step!(cur)
+        dt = time_ns() - t0
+        total += dt
+        put!(plans, Plan(gen, positions(cur), speeds(cur), laptime(cur), cur.iters, ok, cur.done, dt, total))
+        yield()
+    end
+end
+
 # --- The app: strokes with Cairo, the UI with Luxor, all drawn straight into the frame ---
 # Only what changes is redrawn: a stroke segment, and the bar (copied back from a cached image,
 # then the star on top); `dirty` tracks the rows to write to the framebuffer.
@@ -114,15 +143,19 @@ mutable struct App
     last::Union{Nothing,Tuple{Float64,Float64}}
     dirty::UnitRange{Int}                      # rows changed since the last present
     stroke::Vector{V2}                         # the stroke being drawn
-    pl::Union{Nothing,Planner{RaceLine.QDLDLKKT}}   # the racing line being planned
-    plan_ns::UInt64                            # compute time since the track or the settings changed
+    tr::Union{Nothing,Track}                   # the racetrack, if any
+    gen::Int                                   # bumped on each job: plans of older ones are stale
+    plan::Union{Nothing,Plan}                  # the latest racing line
+    jobs::Channel{Job}; plans::Channel{Plan}   # to and from the planner thread
 end
 function App(w::Int, h::Int, params::Params = Params())
     frame = zeros(UInt32, w, h)  # column-major (w, h) == row-major rows of w pixels
     ctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
     lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
     lux.surface, lux.cr = ctx.surface, ctx
-    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing, UInt64(0))
+    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing, 0, nothing,
+            Channel{Job}(Inf), Channel{Plan}(16))
+    Threads.@spawn :default planner(a.jobs, a.plans)
     background!(a)
     a.barimg = a.frame[:, 1:bar(a)]
     return a
@@ -149,9 +182,8 @@ function finish_stroke!(a::App)
     pts = a.stroke
     len = sum(i -> hypot((pts[i+1] - pts[i])...), 1:length(pts)-1; init = 0.0)
     if length(pts) > 10 && len > 400 && hypot((pts[end] - pts[1])...) < 0.25len
-        t0 = time_ns()
-        a.pl = Planner(Track([MPP * q for q in pts], WIDTH), planner_params(a.params))
-        a.plan_ns = time_ns() - t0
+        a.tr = Track([MPP * q for q in pts], WIDTH)
+        submit!(a, a.tr)
         scene!(a)
     end
     empty!(a.stroke)
@@ -160,16 +192,18 @@ end
 px(q::V2) = q / MPP
 function scene!(a::App)   # the track and the current racing line, coloured by speed (blue slow, red fast)
     background!(a)
-    pl = a.pl::Planner{RaceLine.QDLDLKKT}
+    tr = a.tr::Track
     c = a.ctx
     set_line_join(c, Cairo.CAIRO_LINE_JOIN_ROUND)
     for k in 0:300
-        q = px(RaceLine.centerline(pl.tr, k / 300)[1])
+        q = px(RaceLine.centerline(tr, k / 300)[1])
         k == 0 ? move_to(c, q...) : line_to(c, q...)
     end
     set_source_rgb(c, 0.25, 0.25, 0.28); set_line_width(c, WIDTH / MPP); stroke_preserve(c)
     set_source_rgb(c, 0.5, 0.5, 0.5); set_line_width(c, 1); stroke(c)
-    p, v = positions(pl), speeds(pl)
+    pn = a.plan
+    pn === nothing && (flush!(a); touch!(a, 1, a.h); return)
+    p, v = pn.p, pn.v
     lo, hi = extrema(v)
     set_line_width(c, 4); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
     for k in eachindex(p)
@@ -180,34 +214,37 @@ function scene!(a::App)   # the track and the current racing line, coloured by s
     flush!(a); touch!(a, 1, a.h)
 end
 
+"A job for the planner: plan this track, or (nothing) replan the current one with the params; `stop`: neither."
+function submit!(a::App, tr::Union{Nothing,Track}; stop = false)
+    a.gen += 1; a.plan = nothing
+    put!(a.jobs, Job(a.gen, tr, planner_params(a.params), stop))
+end
 "New settings; a planned line is replanned from where it is."
 function settings!(a::App, p::Params)
     p == a.params && return
     a.params = p
-    pl = a.pl
-    pl === nothing || (retarget!(pl, planner_params(p)); a.plan_ns = 0)
+    a.tr === nothing || submit!(a, nothing)
 end
-"SCP steps until converged or this frame's budget is spent; one status line per frame."
-function plan!(a::App; budget_ns = 25_000_000)
-    pl = a.pl
-    pl === nothing && return
-    pl.done && return
-    t0, ok = time_ns(), true
-    while !pl.done && time_ns() - t0 < budget_ns
-        ok = RaceLine.step!(pl)
+"The planner's latest step, if there is one: drawn, and printed as one status line."
+function plan!(a::App)
+    pn = nothing
+    while isready(a.plans)
+        q = take!(a.plans)
+        q.gen == a.gen && (pn = q)
     end
-    dt = time_ns() - t0
-    a.plan_ns += dt
+    pn === nothing && return
+    a.plan = pn
     scene!(a)
-    say(string("lap ", round(laptime(pl), digits = 2), " s, step ", pl.iters, ok ? "" : " rejected", ", ",
-               round(Int, dt / 1e6), " ms, ", round(Int, a.plan_ns / 1e6), " ms in all", pl.done ? ", done" : "", "\n"))
+    say(string("lap ", round(pn.lap, digits = 2), " s, step ", pn.iters, pn.ok ? "" : " rejected", ", ",
+               round(Int, pn.step_ns / 1e6), " ms, ", round(Int, pn.total_ns / 1e6), " ms in all", pn.done ? ", done" : "", "\n"))
 end
 
 function step!(a::App, p::Pointer, t::Float64)
     active = p.down || p.pressed
     p.pressed = false
     if active && p.y < bar(a)
-        background!(a); a.last = nothing; a.pl = nothing; empty!(a.stroke)
+        background!(a); a.last = nothing; empty!(a.stroke)
+        a.tr === nothing || (a.tr = nothing; submit!(a, nothing; stop = true))
     elseif active
         c = a.ctx
         set_source_rgb(c, hue(t)...); set_line_width(c, a.params.thickness); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
@@ -248,7 +285,14 @@ function run_fb()
             say(string("frame ", round(Int, work / frames / 1e6), " ms, ", round(Int, frames / ((start - report) / 1e9)), " fps\n"))
             work, frames, report = UInt64(0), 0, start
         end
-        @ccall usleep(max(0, 16_000 - Int(dt ÷ 1000))::Cuint)::Cint
+        sleep(max(0.001, 0.016 - dt / 1e9))                         # (lets the planner run, on one thread)
+    end
+end
+
+"Waits for the planner to converge on the current job."
+function converge!(a::App)
+    while (pn = a.plan) === nothing || !pn.done
+        wait(a.plans); plan!(a)
     end
 end
 
@@ -259,11 +303,11 @@ function run_png(path::String)
         p.x, p.y, p.down = 200 + 150cos(φ) + 25cos(3φ), 340 + 220sin(φ) - 40sin(2φ)^2, i < 72
         step!(a, p, i / 10)
     end
-    a.pl === nothing && (say("no track\n"); return Cint(1))
-    while !a.pl.done; plan!(a); end
+    a.tr === nothing && (say("no track\n"); return Cint(1))
+    converge!(a)
     q = a.params                                           # then a slider: less grip, replanned
     settings!(a, Params(q.thickness, 6.0, q.braking, q.time_vs_jerk))
-    while !a.pl.done; plan!(a); end
+    converge!(a)
     write_to_png(a.ctx.surface, path)
     return Cint(0)
 end

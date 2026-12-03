@@ -8,6 +8,8 @@ import { checkSupport, createKernel, BTN_LEFT } from "./unkernel/web.mjs";   // 
 // service worker also serves the disk image, so boot only once the current one controls the page:
 // on a first visit, or after a deploy (a stale worker would serve the disk its old way), wait for
 // it to take over, at most 5 s. Offline, the update check fails and the cached worker stays.
+// The worker also makes the page cross-origin isolated (its headers), which a second CPU needs:
+// a page it did not serve (a first visit) reloads once.
 await (async () => {
   const sw = navigator.serviceWorker;
   if (!sw) return;
@@ -16,6 +18,8 @@ await (async () => {
   if (!sw.controller || reg?.installing || reg?.waiting)
     await Promise.race([new Promise((r) => sw.addEventListener("controllerchange", r, { once: true })), new Promise((r) => setTimeout(r, 5000))]);
   console.info(`service worker ready after ${Math.round(performance.now())} ms`);
+  if (sw.controller && !crossOriginIsolated && !sessionStorage.isolating) { sessionStorage.isolating = 1; location.reload(); await new Promise(() => {}); }
+  delete sessionStorage.isolating;
 })();
 
 const status = document.getElementById("status");
@@ -42,6 +46,7 @@ const vm = await createKernel({
   worker,
   display: size,
   memoryMiB: 512,
+  cpus: 2,   // the app's UI and its planner thread (one, if the page is not cross-origin isolated)
   // web/build.sh renames the image to jlpaint-<content hash>.img, so caches never mix two builds;
   // sw.js downloads it as jlpaint-<hash>.img.gz.
   disks: [{ kind: "http", url: vm_image, readOnly: true }],  // /dev/wda, label jlpaint
@@ -58,14 +63,16 @@ const run = [
   // stderr to a file, printed after the app exits: Julia's stderr on a pipe is buffered by libuv and
   // lost in a crash. Kernel I/O errors (a failed disk read) are printed too.
   // JLLWRAPPERS_LAZY=1 (vendor/JLLWrappers.jl): libraries load on first use, found through LD_LIBRARY_PATH.
-  "JLLWRAPPERS_LAZY=1 LC_ALL=C.UTF-8 LOCPATH=/mnt/jl/locale LD_LIBRARY_PATH=/mnt/jl/glibc:$(printf '%s:' /mnt/jl/share/julia/artifacts/*/lib) /mnt/jl/bin/jlpaint 2>/tmp/jlpaint.err; s=$?; cat /tmp/jlpaint.err >&2; dmesg | grep -iE 'I/O error|EXT4-fs error|wda' | tail -5 >&2; exit $s",
+  "JULIA_NUM_THREADS=1,1 JLLWRAPPERS_LAZY=1 LC_ALL=C.UTF-8 LOCPATH=/mnt/jl/locale LD_LIBRARY_PATH=/mnt/jl/glibc:$(printf '%s:' /mnt/jl/share/julia/artifacts/*/lib) /mnt/jl/bin/jlpaint 2>/tmp/jlpaint.err; s=$?; cat /tmp/jlpaint.err >&2; dmesg | grep -iE 'I/O error|EXT4-fs error|wda' | tail -5 >&2; exit $s",
 ].join(" && ");
 const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catch((e) => { fail(e); throw e; });
 
 // Until the first frame: elapsed time, kernel console, app stderr. Then what the app prints
 // once a second: its frame time and frame rate.
 let report = "…", plan = ["Racing line: draw a closed loop.", "\u00a0"], frames = 0, exited = false, errors = "";
-const mode = worker ? `worker, ${vm.transport}` : "inline";
+const cpus = (await vm.stats?.())?.cpus ?? 1;
+const mode = `${worker ? `worker, ${vm.transport}` : "inline"}, ${cpus} CPU${cpus > 1 ? "s" : ""}`;
+console.info(`kernel: ${mode}`);
 setInterval(() => {
   if (failed || exited) return;
   if (!frames) log(`Starting Julia… ${secs()} s [${mode}]\nkernel: ${consoleTail}${errors ? "\napp: " + errors : ""}`);
@@ -81,7 +88,7 @@ setInterval(() => {
     for (const l of lines) {
       const m = /^frame (\d+) ms, (\d+) fps|^lap ([\d.]+) s, step (\d+)( rejected)?, (\d+) ms, (\d+) ms in all(, done)?/.exec(l);
       if (m?.[1]) report = `${m[1]} ms per frame, ${m[2]} fps`;
-      else if (m) plan = [`Racing line: ${m[3]} s lap${m[8] ? ", converged" : "…"}`, `${m[4]} SCP steps · ${m[7]} ms planning · ${m[6]} ms this frame`];
+      else if (m) plan = [`Racing line: ${m[3]} s lap${m[8] ? ", converged" : "…"}`, `${m[4]} SCP steps · ${m[7]} ms planning · ${m[6]} ms last step`];
       else if (l.startsWith("ui ")) controls(JSON.parse(l.slice(3)));
     }
   }
