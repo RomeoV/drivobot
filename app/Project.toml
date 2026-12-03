@@ -4,10 +4,13 @@ version = "0.1.0"
 
 [deps]
 Cairo = "159f3aea-2a34-519c-b102-8c37f9878175"
+JLLWrappers = "692b3bcd-3c85-4b1f-b108-f13ce0eb3210"
 LazyJLLWrappers = "21706172-204c-4d4f-5420-656854206f44"
 Luxor = "ae8d54c2-7ccd-5906-9d76-62fc9837b5bc"
 
 [sources]
+Cairo = {path = "../vendor/Cairo.jl"}
+JLLWrappers = {path = "../vendor/JLLWrappers.jl"}
 LazyJLLWrappers = {path = "../vendor/LazyJLLWrappers.jl"}
 Luxor = {path = "../vendor/Luxor.jl"}
 

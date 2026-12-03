@@ -27,6 +27,10 @@ and reads touch input from evdev.
   FFMPEG and Rsvg are weak dependencies with extensions (`ext/LuxorExtFFMPEG.jl`,
   `ext/LuxorExtRsvg.jl`): `animate()` GIFs/movies need `using FFMPEG`, `readsvg()` needs
   `using Rsvg`. Without them the app doesn't load FFMPEG's codecs or librsvg (image: 132 -> 62 MiB on x86).
+- `vendor/JLLWrappers.jl`: JLLWrappers 1.8.0; with `JLLWRAPPERS_LAZY=1` (set by the page) binary-wrapper
+  libraries are not `dlopen`ed in `__init__` but on first use, found through `LD_LIBRARY_PATH`.
+- `vendor/Cairo.jl`: Cairo.jl 1.1.1 creating each context's Pango layout on first use, so drawing
+  without text never loads Pango, HarfBuzz and GLib. With both, the app loads 44 libraries instead of 89.
 - `vendor/LazyJLLWrappers.jl`: LazyJLLWrappers 1.2.7 patched for `--trim`: lazy library
   paths are a `const` `ArtifactLibPath <: Libdl.LazyLibraryCallback` (the pattern of
   `SuiteSparseLibPath` in SparseArrays 1.14, accepted by JuliaC since 7255a7f) instead of an

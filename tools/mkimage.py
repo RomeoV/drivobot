@@ -5,14 +5,15 @@ drops shared libraries the app never loads (found by running it once with LD_DEB
 build-time/doc files, strips the rest, adds the host's glibc under glibc/ and its C.UTF-8
 locale under locale/, checks the result renders the same PNG, then mkfs.
 """
-import hashlib, os, re, shutil, subprocess, sys, tempfile
+import glob, hashlib, os, re, shutil, subprocess, sys, tempfile
 
 bundle, out = os.path.realpath(sys.argv[1]), sys.argv[2]
 exe = os.path.join("bin", "jlpaint")
 clean_env = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent"}  # no Julia depot visible, as on the phone
 
-def render(root, png):
-    r = subprocess.run([os.path.join(root, exe), "--png", png], env=clean_env | {"LD_DEBUG": "libs"},
+def render(root, png):  # as the page runs it: binary-wrapper libraries loaded lazily, on first use
+    lazy = {"JLLWRAPPERS_LAZY": "1", "LD_LIBRARY_PATH": ":".join(sorted(glob.glob(f"{root}/share/julia/artifacts/*/lib")))}
+    r = subprocess.run([os.path.join(root, exe), "--png", png], env=clean_env | lazy | {"LD_DEBUG": "libs"},
                        capture_output=True, text=True, check=True)
     return {os.path.realpath(p) for p in re.findall(r"calling init: (\S+)", r.stderr)}
 

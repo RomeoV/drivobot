@@ -52,7 +52,8 @@ const run = [
   "ln -sf /mnt/jl/glibc/ld-linux-aarch64.so.1 /lib/",   // the binary's ELF interpreter path
   // stderr to a file, printed after the app exits: Julia's stderr on a pipe is buffered by libuv and
   // lost in a crash. Kernel I/O errors (a failed disk read) are printed too.
-  "LC_ALL=C.UTF-8 LOCPATH=/mnt/jl/locale LD_LIBRARY_PATH=/mnt/jl/glibc /mnt/jl/bin/jlpaint 2>/tmp/jlpaint.err; s=$?; cat /tmp/jlpaint.err >&2; dmesg | grep -iE 'I/O error|EXT4-fs error|wda' | tail -5 >&2; exit $s",
+  // JLLWRAPPERS_LAZY=1 (vendor/JLLWrappers.jl): libraries load on first use, found through LD_LIBRARY_PATH.
+  "JLLWRAPPERS_LAZY=1 LC_ALL=C.UTF-8 LOCPATH=/mnt/jl/locale LD_LIBRARY_PATH=/mnt/jl/glibc:$(printf '%s:' /mnt/jl/share/julia/artifacts/*/lib) /mnt/jl/bin/jlpaint 2>/tmp/jlpaint.err; s=$?; cat /tmp/jlpaint.err >&2; dmesg | grep -iE 'I/O error|EXT4-fs error|wda' | tail -5 >&2; exit $s",
 ].join(" && ");
 const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catch((e) => { fail(e); throw e; });
 

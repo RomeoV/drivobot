@@ -4,7 +4,7 @@ environment_id = "091f2355-f6c2-4e84-9582-51f0afb11827"
 environment_name = "JlPaint"
 julia_version = "1.14.0-beta2"
 manifest_format = "2.2"
-project_hash = "7c04f0825831bfa7269a76ae44938bf13986ca8b"
+project_hash = "b2cd7695f37cce059d8f2609874efb5ea7311124"
 
 [[deps.ArgTools]]
 uuid = "0dad84c5-d112-42e6-8d28-ef12dabb789f"
@@ -39,8 +39,7 @@ version = "1.0.10"
 
 [[deps.Cairo]]
 deps = ["Cairo_jll", "Colors", "Glib_jll", "Graphics", "Libdl", "Pango_jll"]
-git-tree-sha1 = "71aa551c5c33f1a4415867fe06b7844faadb0ae9"
-registries = "General"
+path = "../vendor/Cairo.jl"
 uuid = "159f3aea-2a34-519c-b102-8c37f9878175"
 version = "1.1.1"
 
@@ -246,8 +245,7 @@ version = "100.15002.0+0"
 
 [[deps.JLLWrappers]]
 deps = ["Artifacts", "Preferences"]
-git-tree-sha1 = "7204148362dafe5fe6a273f855b8ccbe4df8173e"
-registries = "General"
+path = "../vendor/JLLWrappers.jl"
 uuid = "692b3bcd-3c85-4b1f-b108-f13ce0eb3210"
 version = "1.8.0"
 
@@ -255,7 +253,7 @@ version = "1.8.0"
     julia_version = "1.0.0"
 
 [[deps.JlPaint]]
-deps = ["Cairo", "LazyJLLWrappers", "Luxor"]
+deps = ["Cairo", "JLLWrappers", "LazyJLLWrappers", "Luxor"]
 path = "."
 uuid = "091f2355-f6c2-4e84-9582-51f0afb11827"
 version = "0.1.0"
