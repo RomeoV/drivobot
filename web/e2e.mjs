@@ -1,10 +1,11 @@
-// Usage: node web/e2e.mjs SITE_DIR [SCREENSHOT] [QUERY]   e.g. QUERY "?worker=0"
+// Usage: node web/e2e.mjs SITE_DIR|URL [SCREENSHOT] [QUERY]   e.g. QUERY "?worker=0"; a URL tests a deployed site
+// E2E_BROWSER=firefox: Firefox (as a phone-sized window) instead of Chromium as a Pixel 7.
 // E2E_FLAKY=N: the server cuts the first and then every Nth image response off halfway, like a bad
 // mobile connection.
 // Serves the site like GitHub Pages (with Range requests), opens it as a phone in Chromium,
 // waits for the app's first frame, draws a stroke, and checks the stroke changed the canvas.
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
-import { chromium, devices } from "playwright";
+import * as pw from "playwright";
 
 const [root, shot = "e2e.png", query = ""] = process.argv.slice(2);
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
@@ -25,10 +26,13 @@ const server = http.createServer((q, s) => {
   }
   fs.createReadStream(f, { start: a, end: b }).pipe(s);
 }).listen(0);
-const url = `http://localhost:${server.address().port}/${query}`;
+const url = /^https?:/.test(root) ? root + query : `http://localhost:${server.address().port}/${query}`;
 
-const browser = await chromium.launch();
-const page = await browser.newPage({ ...devices["Pixel 7"] });
+const engine = process.env.E2E_BROWSER ?? "chromium";
+const browser = await pw[engine].launch();
+const { viewport, deviceScaleFactor } = pw.devices["Pixel 7"];   // Firefox has no mobile emulation
+const page = await browser.newPage(engine === "chromium" ? pw.devices["Pixel 7"] : { viewport, deviceScaleFactor });
+page.on("console", (m) => { if (/error|warn/.test(m.type()) && !/willReadFrequently/.test(m.text())) console.log(`[console.${m.type()}]`, m.text()); });
 let fetched = 0;   // disk image bytes from the network: the page's own requests, or the service worker's
 page.context().on("response", (r) => { if (/\.img(\.gz)?$/.test(r.url()) && r.request().method() === "GET" && !r.fromServiceWorker()) fetched += +(r.headers()["content-length"] ?? 0); });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));

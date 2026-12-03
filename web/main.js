@@ -19,7 +19,7 @@ const canvas = document.getElementById("screen");
 const ctx = canvas.getContext("2d");
 const log = (s) => { status.textContent = s; console.log(s); };
 const t0 = performance.now(), secs = () => Math.round((performance.now() - t0) / 1000);
-const fail = (e) => { failed = true; log(`Error after ${secs()} s: ${e?.stack ?? e}`); };
+const fail = (e) => { failed = true; log(`Error after ${secs()} s: ${e?.name ?? ""}: ${e?.message ?? e}${e?.stage ? ` (stage ${e.stage})` : ""}\n${e?.stack ?? ""}`); };
 let failed = false;
 addEventListener("error", (e) => fail(e.error ?? e.message));
 addEventListener("unhandledrejection", (e) => fail(e.reason));

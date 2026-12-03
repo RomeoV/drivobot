@@ -40,18 +40,22 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
-      - name: Browser for the tests (headless shell only; system libraries only if missing)
+      - name: Browsers for the tests (Chromium's headless shell, Firefox; system libraries only if missing)
         working-directory: web
         run: |
-          npx playwright install --only-shell chromium
-          node -e 'require("playwright").chromium.launch().then((b) => b.close())' || npx playwright install-deps chromium
-      - name: Browser tests (Chromium as a phone; the page, unkernel and the app end to end)
+          npx playwright install --only-shell chromium firefox
+          for b in chromium firefox; do node -e "require('playwright').$b.launch().then((b) => b.close())" || npx playwright install-deps $b; done
+      - name: Browser tests (Chromium as a phone, Firefox; the page, unkernel and the app end to end)
         run: |   # in parallel, each with its own server and browser
           node web/e2e.mjs site e2e.png > e2e-worker.log 2>&1 & a=$!
           node web/e2e.mjs site e2e-inline.png "?worker=0" > e2e-inline.log 2>&1 & b=$!
           E2E_FLAKY=5 node web/e2e.mjs site e2e-flaky.png > e2e-flaky.log 2>&1 & c=$!   # every 5th range response cut off
+          E2E_BROWSER=firefox node web/e2e.mjs site e2e-firefox.png > e2e-firefox.log 2>&1 & d=$!
+          # Firefox against the deployed site too (report only, not gating while we chase a Firefox-only failure)
+          E2E_BROWSER=firefox node web/e2e.mjs https://romeov.github.io/drivobot/ e2e-firefox-live.png > e2e-firefox-live.log 2>&1 & e=$!
           s=0; for p in $a $b $c; do wait $p || s=1; done
-          for f in e2e-worker.log e2e-inline.log e2e-flaky.log; do echo "== $f"; cat $f; done
+          wait $d || echo "Firefox: FAILED (not gating yet)"; wait $e || echo "Firefox on the live site: FAILED (report only)"
+          for f in e2e-worker.log e2e-inline.log e2e-flaky.log e2e-firefox.log e2e-firefox-live.log; do echo "== $f"; cat $f; done
           exit $s
       - uses: actions/upload-artifact@v4
         if: always()
