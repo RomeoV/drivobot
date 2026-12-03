@@ -16,6 +16,10 @@ def render(root, png):
                        capture_output=True, text=True, check=True)
     return {os.path.realpath(p) for p in re.findall(r"calling init: (\S+)", r.stderr)}
 
+def copy(src, dst):  # artifacts are read-only; strip rewrites the copies
+    shutil.copy2(src, dst)
+    os.chmod(dst, os.stat(dst).st_mode | 0o200)
+
 tmp = tempfile.mkdtemp()
 loaded = render(bundle, f"{tmp}/full.png")
 root = f"{tmp}/root"
@@ -43,7 +47,7 @@ for dirpath, dirs, files in os.walk(bundle):
         if os.path.islink(src):
             os.symlink(os.readlink(src), dst)
         else:
-            shutil.copy2(src, dst)
+            copy(src, dst)
 
 # glibc: whatever was loaded from outside the bundle, under the names the loader asks for.
 os.makedirs(f"{root}/glibc")
@@ -51,7 +55,7 @@ for p in sorted(loaded):
     if not p.startswith(bundle + "/"):
         name = os.path.basename(p)
         name = {"ld-linux-aarch64.so.1": name}.get(name, re.sub(r"(\.so\.\d+).*", r"\1", name))
-        shutil.copy2(p, f"{root}/glibc/{name}")
+        copy(p, f"{root}/glibc/{name}")
         print("glibc:", name)
 
 # Drop static symbol tables and debug info; `dlsym` only needs the dynamic symbols that
