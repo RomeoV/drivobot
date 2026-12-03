@@ -1,6 +1,6 @@
 """
-A tiny paint app: Cairo (strokes) and Luxor (the UI layer) draw into a buffer that is
-written to `/dev/fb0`; touch/mouse comes from evdev. Tap or drag to paint, tap the red bar to clear.
+A tiny paint app: Cairo (strokes) and Luxor (the UI) draw into a buffer whose changed rows
+are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time once a second. Tap or drag to paint, tap the red bar to clear.
 `jlpaint --png out.png` renders a scripted stroke to a PNG instead (no framebuffer needed).
 """
 module JlPaint
@@ -27,11 +27,12 @@ function Fb(path::String)
     @ccall ioctl(fd::Cint, FBIOGET_FSCREENINFO::Culong; fix::Ptr{UInt32})::Cint
     Fb(fd, Int(var[1]), Int(var[2]), Int(fix[13]))  # fb_fix_screeninfo.line_length is at byte 48
 end
-function present(fb::Fb, buf::Matrix{UInt32})
+function present(fb::Fb, buf::Matrix{UInt32}, rows::UnitRange{Int})  # write only these rows
+    isempty(rows) && return
     if fb.stride == 4fb.w
-        @ccall pwrite(fb.fd::Cint, buf::Ptr{UInt32}, sizeof(buf)::Csize_t, 0::Int64)::Cssize_t
+        @ccall pwrite(fb.fd::Cint, pointer(buf, (first(rows) - 1) * fb.w + 1)::Ptr{UInt32}, (4fb.w * length(rows))::Csize_t, ((first(rows) - 1) * fb.stride)::Int64)::Cssize_t
     else
-        for y in 1:fb.h
+        for y in rows
             @ccall pwrite(fb.fd::Cint, pointer(buf, (y - 1) * fb.w + 1)::Ptr{UInt32}, (4fb.w)::Csize_t, ((y - 1) * fb.stride)::Int64)::Cssize_t
         end
     end
@@ -60,71 +61,85 @@ function poll!(p::Pointer, fds::Vector{Cint}, w::Int, h::Int)
     end
 end
 
-# --- The app: strokes with Cairo, the UI layer with Luxor ---
+# --- The app: strokes with Cairo, the UI with Luxor, all drawn straight into the frame ---
+# Only what changes is redrawn: a stroke segment, and the bar (copied back from a cached image,
+# then the star on top); `dirty` tracks the rows to write to the framebuffer.
 mutable struct App
     w::Int; h::Int
-    frame::Matrix{UInt32}; fctx::CairoContext   # what is shown; layout matches the framebuffer
-    canvas::CairoSurface; cctx::CairoContext    # the persistent painting
-    lux::L.Drawing                              # Luxor's current drawing, drawing into fctx
+    frame::Matrix{UInt32}; ctx::CairoContext   # the screen; layout matches the framebuffer
+    lux::L.Drawing                             # Luxor's current drawing, drawing into ctx
+    barimg::Matrix{UInt32}                     # the bar without the star, rendered once
     last::Union{Nothing,Tuple{Float64,Float64}}
+    dirty::UnitRange{Int}                      # rows changed since the last present
 end
 function App(w::Int, h::Int)
     frame = zeros(UInt32, w, h)  # column-major (w, h) == row-major rows of w pixels
-    canvas = CairoARGBSurface(w, h)
-    fctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
+    ctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
     lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
-    lux.surface, lux.cr = fctx.surface, fctx
-    App(w, h, frame, fctx, canvas, CairoContext(canvas), lux, nothing)
+    lux.surface, lux.cr = ctx.surface, ctx
+    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), nothing, 1:0)
+    background!(a)
+    a.barimg = a.frame[:, 1:bar(a)]
+    return a
 end
 
 bar(a::App) = max(a.h ÷ 10, 40)
-
 hue(t) = (0.5 + 0.5sin(t), 0.5 + 0.5sin(t + 2.1), 0.5 + 0.5sin(t + 4.2))
+touch!(a::App, lo, hi) =
+    a.dirty = isempty(a.dirty) ? (clamp(lo, 1, a.h):clamp(hi, 1, a.h)) : (clamp(min(first(a.dirty), lo), 1, a.h):clamp(max(last(a.dirty), hi), 1, a.h))
+flush!(a::App) = ccall((:cairo_surface_flush, Cairo.libcairo), Cvoid, (Ptr{Cvoid},), a.ctx.surface.ptr)
+mark_dirty!(a::App) = ccall((:cairo_surface_mark_dirty, Cairo.libcairo), Cvoid, (Ptr{Cvoid},), a.ctx.surface.ptr)
+
+function background!(a::App)  # the whole screen: background, Julia logo, the bar
+    set_source_rgb(a.ctx, 0.07, 0.07, 0.1); paint(a.ctx)
+    L.gsave(); L.translate(a.w - 100, a.h - 70); L.scale(0.28); L.julialogo(bodycolor = L.Colors.RGB(0.9, 0.9, 0.9)); L.grestore()
+    b = bar(a)
+    L.sethue(0.75, 0.19, 0.19)
+    L.box(L.Point(a.w / 2, b / 2), a.w - 8, b - 8, [12.0, 12.0, 12.0, 12.0]; action = :fill)
+    flush!(a); touch!(a, 1, a.h)
+end
 
 function step!(a::App, p::Pointer, t::Float64)
     active = p.down || p.pressed
     p.pressed = false
     if active && p.y < bar(a)
-        set_operator(a.cctx, Cairo.OPERATOR_CLEAR); paint(a.cctx); set_operator(a.cctx, Cairo.OPERATOR_OVER)
-        a.last = nothing
+        background!(a); a.last = nothing
     elseif active
-        c = a.cctx
+        c = a.ctx
         set_source_rgb(c, hue(t)...); set_line_width(c, 18); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
         x0, y0 = something(a.last, (p.x, p.y))
         move_to(c, x0, y0); line_to(c, p.x, p.y); stroke(c)
+        touch!(a, floor(Int, min(y0, p.y)) - 10, ceil(Int, max(y0, p.y)) + 10)
         a.last = p.down ? (p.x, p.y) : nothing
     else
         a.last = nothing
     end
-    draw(a, p, t)
-end
-
-function draw(a::App, p::Pointer, t::Float64)
-    c = a.fctx
-    set_source_rgb(c, 0.07, 0.07, 0.1); paint(c)
-    set_source_surface(c, a.canvas, 0, 0); paint(c)
-    b = bar(a)
-    L.sethue(0.75, 0.19, 0.19)                                     # the "clear" bar, rounded
-    L.box(L.Point(a.w / 2, b / 2), a.w - 8, b - 8, [12.0, 12.0, 12.0, 12.0]; action = :fill)
-    L.gsave()                                                      # spinning star: proves it's live
+    b = bar(a)                                                     # the bar: cached image, then the star
+    copyto!(a.frame, 1, a.barimg, 1, length(a.barimg)); mark_dirty!(a)
+    L.gsave()
     L.translate(24 + (0.5 + 0.5sin(t)) * (a.w - 48), b / 2); L.rotate(2t)
     L.sethue(1, 1, 1); L.star(L.Point(0, 0), 14, 5, 0.45, 0; action = :fill)
     L.grestore()
-    L.gsave(); L.translate(a.w - 100, a.h - 70); L.scale(0.28); L.julialogo(bodycolor = L.Colors.RGB(0.9, 0.9, 0.9)); L.grestore()
-    L.sethue(1, 1, 1); L.setopacity(p.down ? 0.9 : 0.4)            # cursor ring
-    L.setline(2); L.circle(L.Point(p.x, p.y), 10; action = :stroke); L.setopacity(1)
-    ccall((:cairo_surface_flush, Cairo.libcairo), Cvoid, (Ptr{Cvoid},), a.fctx.surface.ptr)  # pixels are in a.frame now
+    flush!(a); touch!(a, 1, b)
 end
 
 function run_fb()
     fb = Fb("/dev/fb0")
     fb.fd < 0 && (println(Core.stderr, "jlpaint: cannot open /dev/fb0"); return Cint(1))
     a, p, fds, t0 = App(fb.w, fb.h), Pointer(0, 0, false, false), open_inputs(), time_ns()
+    work, frames, report = UInt64(0), 0, time_ns()
     while true
+        start = time_ns()
         poll!(p, fds, a.w, a.h)
-        step!(a, p, (time_ns() - t0) / 1e9)
-        present(fb, a.frame)
-        @ccall usleep(16_000::Cuint)::Cint
+        step!(a, p, (start - t0) / 1e9)
+        present(fb, a.frame, a.dirty); a.dirty = 1:0
+        dt = time_ns() - start
+        work += dt; frames += 1
+        if start - report > 1_000_000_000                         # frame time, once a second, on stdout
+            println(Core.stdout, "frame ", round(Int, work / frames / 1e6), " ms")
+            work, frames, report = UInt64(0), 0, start
+        end
+        @ccall usleep(max(0, 16_000 - Int(dt ÷ 1000))::Cuint)::Cint
     end
 end
 
@@ -134,7 +149,7 @@ function run_png(path::String)
         p.x, p.y, p.down = 40 + 8i, 300 + 80sin(i / 6), i < 40
         step!(a, p, i / 10)
     end
-    write_to_png(a.fctx.surface, path)
+    write_to_png(a.ctx.surface, path)
     return Cint(0)
 end
 

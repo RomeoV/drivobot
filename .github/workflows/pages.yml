@@ -47,7 +47,7 @@ jobs:
         with: { path: site }
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'  # other branches: build and test only
     needs: build
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }

@@ -1,7 +1,8 @@
 // Boots unkernel's base system (no distro), attaches jlpaint.img (a juliac --trim bundle plus
 // glibc, read lazily over HTTP Range requests), runs the Julia app on it, and bridges the
-// guest's /dev/fb0 and evdev to the canvas.
-import { checkSupport, createKernel, openHttpDisk, BTN_LEFT } from "./unkernel/web.mjs";
+// guest's /dev/fb0 and evdev to the canvas. The kernel runs in a Web Worker (`?worker=0`: on
+// this thread), so the guest and the page's drawing don't take turns.
+import { checkSupport, createKernel, BTN_LEFT } from "./unkernel/web.mjs";
 
 const status = document.getElementById("status");
 const canvas = document.getElementById("screen");
@@ -16,13 +17,12 @@ const size = { width: Math.floor(r.width / 8) * 8, height: Math.floor(r.height /
 canvas.width = size.width; canvas.height = size.height;
 
 log("Booting Linux…");
-const disk = await openHttpDisk(new URL("jlpaint.img", location.href).href, { persist: false });
 const vm = await createKernel({
+  worker: new URLSearchParams(location.search).get("worker") !== "0",
   display: size,
   memoryMiB: 512,
-  disks: [disk],   // /dev/wda, label jlpaint
+  disks: [{ kind: "http", url: new URL("jlpaint.img", location.href).href, readOnly: true }],  // /dev/wda, label jlpaint
   onProgress: (p) => log(`Booting Linux… (${p.stage})`),
-  onDisplay: (mode) => mode && log("Running — tap or drag to paint, tap the red bar to clear."),
 });
 
 log("Starting Julia…");
@@ -32,13 +32,32 @@ const run = [
   "ln -sf /mnt/jl/glibc/ld-linux-aarch64.so.1 /lib/",   // the binary's ELF interpreter path
   "LD_LIBRARY_PATH=/mnt/jl/glibc exec /mnt/jl/bin/jlpaint",
 ].join(" && ");
-vm.exec("sh", ["-c", run], { user: "root" })
-  .then((r) => log(`App exited (${r.exitCode}): ${r.stderr || r.stdout}`), (e) => log(`App failed: ${e.message}`));
+const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" });
 
-(function draw() {
-  const f = vm.frame();
-  if (f) ctx.putImageData(new ImageData(f.data, f.width, f.height), 0, 0);
-  requestAnimationFrame(draw);
+// The app prints "frame N ms" once a second: show it with the page's own frame rate.
+let guestMs = "…", drawn = 0, exited = false;
+setInterval(() => {
+  if (!exited) log(`Running — tap or drag to paint, tap the red bar to clear. Frame: ${guestMs} ms in Julia, ${drawn} fps shown.`);
+  drawn = 0;
+}, 1000);
+(async () => {
+  for await (const chunk of app.stdout.pipeThrough(new TextDecoderStream()))
+    for (const m of chunk.matchAll(/frame (\d+) ms/g)) guestMs = m[1];
+})();
+let errors = "";
+(async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })();
+app.ended.then((e) => { exited = true; log(`App exited (${JSON.stringify(e)}): ${errors}`); });
+
+// Draw only frames the guest produced, into one reused ImageData.
+const img = new ImageData(size.width, size.height);
+(async () => {
+  for (;;) {
+    await new Promise(requestAnimationFrame);
+    const f = await vm.readFrame(img.data);
+    if (!f) continue;
+    ctx.putImageData(f.data === img.data ? img : new ImageData(f.data, f.width, f.height), 0, 0);
+    drawn++;
+  }
 })();
 
 // Pointer (mouse or finger) -> absolute tablet events, normalised to [0, 1].

@@ -64,6 +64,8 @@ try {
     ok = after.every((p, j) => p.some((v, k) => Math.abs(v - before[j][k]) > 40));
   }
   console.log(`[${secs()} s] stroke ${ok ? "painted" : "NOT painted"}; image bytes fetched: ${(fetched / 2 ** 20).toFixed(1)} MiB`);
+  await page.waitForTimeout(2500);
+  console.log(`[${secs()} s] ${await status()}`);
 } catch (e) {
   console.log(`[${secs()} s] ${e.message}; status: ${await status().catch(() => "?")}`);
 } finally {
