@@ -1,0 +1,26 @@
+name = "LazyJLLWrappers"
+uuid = "21706172-204c-4d4f-5420-656854206f44"
+authors = ["Elliot Saba"]
+version = "1.2.7"
+
+[deps]
+Artifacts = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+Pkg = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
+Preferences = "21216c6a-2e73-6563-6e65-726566657250"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+
+[compat]
+JLLGenerator = "0.6"
+Preferences = "1.2.1"
+julia = "1.3"
+
+[extras]
+Accessors = "7d9f7c33-5ae7-4f3b-8dc6-eff91059b697"
+Downloads = "f43a241f-c20a-4ad4-852c-f6b1247861c6"
+JLLGenerator = "73536572-7074-4e69-5270-206c4c6a2061"
+Pkg = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Accessors", "Downloads", "JLLGenerator", "Pkg", "Test"]

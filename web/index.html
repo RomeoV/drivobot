@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>JlPaint: trimmed Julia + Cairo on Linux-in-wasm</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 14px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #status { padding: 6px 10px; white-space: pre-wrap; }
+  #screen { flex: 1; width: 100%; min-height: 0; object-fit: contain; touch-action: none; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<div id="status">Loading…</div>
+<canvas id="screen"></canvas>
+<script type="module" src="main.js"></script>
+</body>
+</html>

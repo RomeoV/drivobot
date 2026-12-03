@@ -1,0 +1,52 @@
+# Builds the trimmed Julia app natively on an arm64 runner, packs it into a disk image,
+# and publishes the page to GitHub Pages (Settings > Pages > Source: GitHub Actions).
+name: pages
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+env:
+  JULIA_CPU_TARGET: generic   # unkernel's CPU emulator reports a generic armv8-a CPU
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with: { version: "1.14.0-beta2" }
+      - uses: julia-actions/cache@v2
+      - name: Install JuliaC
+        run: |
+          julia -e 'using Pkg; Pkg.Apps.add("JuliaC")'
+          echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
+      - name: JET (package errors, runtime dispatch from @main)
+        run: |
+          julia --project=app -e 'using Pkg; Pkg.instantiate()'
+          julia --project=tools -e 'using Pkg; Pkg.instantiate()'
+          julia --project=tools tools/jet.jl
+      - name: juliac --trim
+        run: juliac --output-exe jlpaint --bundle build --trim=safe --experimental app
+      - name: Smoke test
+        run: ./build/bin/jlpaint --png jlpaint.png
+      - name: Disk image
+        run: python3 tools/mkimage.py build jlpaint.img
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Site
+        run: web/build.sh jlpaint.img site
+      - uses: actions/upload-artifact@v4
+        with: { name: jlpaint-png, path: jlpaint.png }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,30 @@
+# drivobot
+
+A Julia app with an `@main` entry point, compiled with `juliac --trim`, running on your phone
+in a static web page: [unkernel](https://github.com/pithings/unkernel) boots a real Linux
+kernel compiled to WebAssembly in the browser, and the app draws with Cairo into `/dev/fb0`
+and reads touch input from evdev.
+
+- `app/`: `JlPaint`, the app (Cairo.jl). Tap or drag to paint, tap the red bar to clear.
+  `jlpaint --png out.png` renders a scripted stroke instead, without a framebuffer.
+- `tools/jet.jl`: JET checks: package errors, and runtime dispatch reachable from `@main`
+  (what `--trim` rejects).
+- `tools/mkimage.py`: turns the `juliac --bundle` output into a small ext4 image: unused
+  shared libraries and docs dropped, the rest stripped, glibc added, checked to render the
+  same PNG. The page reads it lazily with HTTP Range requests.
+- `web/`: the page; `main.js` boots unkernel, mounts the image, runs the app, and bridges
+  the canvas to the framebuffer and touch input.
+- `vendor/LazyJLLWrappers.jl`: LazyJLLWrappers 1.2.7 patched for `--trim`: lazy library
+  paths are a `const` `ArtifactLibPath <: Libdl.LazyLibraryCallback` (the pattern of
+  `SuiteSparseLibPath` in SparseArrays 1.14, accepted by JuliaC since 7255a7f) instead of an
+  untyped global holding a `LazyLibraryPath` with a `LazyArtifactDir` piece.
+
+CI (`.github/workflows/pages.yml`) builds natively on `ubuntu-24.04-arm` with Julia
+1.14.0-beta2 and `JULIA_CPU_TARGET=generic`, then deploys to GitHub Pages.
+
+Local build (aarch64 Linux):
+
+    juliac --output-exe jlpaint --bundle build --trim=safe --experimental app
+    python3 tools/mkimage.py build jlpaint.img && web/build.sh jlpaint.img site
+
+Needs a browser with JSPI: Chrome/Edge 137+ (incl. Android), Firefox 153+, Safari/iOS 27+.
