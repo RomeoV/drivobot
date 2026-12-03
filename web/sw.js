@@ -1,8 +1,8 @@
 // Service worker: keeps the app usable offline and fast on repeat visits.
-//  - Immutable files (the content-addressed disk image, unkernel-<version>/*) are served cache-first.
-//    The image is cached whole (the Cache API cannot store 206 responses) once the page asks for it,
-//    after the app's first frame; until then its Range requests go to the network. Range requests are
-//    answered from the cached copy by slicing it.
+//  - The disk image (content-addressed, jlpaint-<hash>.img) is downloaded once, gzipped (a third of
+//    the size), and decompressed as it arrives; unkernel's Range requests are answered as soon as
+//    their bytes are in. Once complete it is cached whole and Range requests are sliced from that.
+//  - Other immutable files (unkernel-<version>/*) are served cache-first.
 //  - Everything else (index.html, main.js) is network-first, falling back to the cache.
 const CACHE = "drivobot-v1";
 const PRECACHE = [];   // the page and unkernel's files, filled in by web/build.sh
@@ -41,25 +41,73 @@ async function networkFirst(req) {
   }
 }
 
-// The disk image: a Range request is sliced from the cached whole image, else passed through.
+// The disk image: Range requests are answered from the cached whole image, else from its download.
 async function image(req) {
-  const cache = await caches.open(CACHE);
-  const hit = await cache.match(req.url);
   const range = /bytes=(\d+)-(\d*)/.exec(req.headers.get("Range") ?? "");
-  if (!hit) return range ? retried(req) : fetch(req);
-  if (!range) return hit;
-  const blob = await hit.blob();
-  const a = +range[1], b = range[2] ? Math.min(+range[2], blob.size - 1) : blob.size - 1;
-  return new Response(blob.slice(a, b + 1), {
-    status: 206,
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "Content-Length": String(b - a + 1),
-      "Content-Range": `bytes ${a}-${b}/${blob.size}`,
-      "Accept-Ranges": "bytes",
-      ETag: hit.headers.get("ETag") ?? "",
-    },
-  });
+  const hit = await (await caches.open(CACHE)).match(req.url);
+  if (!range) return hit ?? fetch(req);
+  const l = hit ? null : download(req.url);
+  const size = hit ? +hit.headers.get("Content-Length") : await l.size.catch(() => null);
+  if (size === null) return retried(req);   // no .gz next to the image: plain Range requests
+  const a = +range[1], b = range[2] ? Math.min(+range[2], size - 1) : size - 1;
+  let body;
+  if (hit) body = (await hit.blob()).slice(a, b + 1);
+  else {
+    while (l.have <= b && !l.failed) await l.tick;
+    if (l.failed) return retried(req);
+    body = l.read(a, b + 1);
+  }
+  return new Response(body, { status: 206, headers: {
+    "Content-Type": "application/octet-stream", "Content-Length": String(b - a + 1),
+    "Content-Range": `bytes ${a}-${b}/${size}`, "Accept-Ranges": "bytes", ETag: `"${size}"`,
+  } });
+}
+
+// One download per image: <image>.gz, decompressed into chunks; restarted (skipping what we have)
+// if the connection drops. Range requests wait on `tick` until their bytes are in.
+const downloads = new Map();
+function download(url) {
+  if (downloads.has(url)) return downloads.get(url);
+  const l = { chunks: [], have: 0, failed: false };
+  let wake; const sleep = () => { l.tick = new Promise((r) => (wake = r)); };
+  sleep();
+  l.size = fetch(url, { method: "HEAD" }).then((r) => r.ok ? +r.headers.get("Content-Length") : Promise.reject());
+  l.read = (a, b) => {   // bytes [a, b) from the chunks so far
+    const out = new Uint8Array(b - a);
+    let off = 0;
+    for (const c of l.chunks) {
+      if (off + c.length > a && off < b) out.set(c.subarray(Math.max(0, a - off), Math.min(c.length, b - off)), Math.max(0, off - a));
+      if ((off += c.length) >= b) break;
+    }
+    return out;
+  };
+  downloads.set(url, l);
+  (async () => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await fetch(url + ".gz", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const r = res.body.pipeThrough(new DecompressionStream("gzip")).getReader();
+        for (let pos = 0; ;) {
+          const { done, value } = await r.read();
+          if (done) break;
+          const skip = Math.min(value.length, Math.max(0, l.have - pos));   // already have these
+          pos += value.length;
+          if (skip < value.length) { l.chunks.push(value.subarray(skip)); l.have = pos; wake(); sleep(); }
+        }
+        if (l.have !== await l.size) throw new Error("short download");
+        const cache = await caches.open(CACHE);
+        for (const k of await cache.keys()) if (isImage(new URL(k.url))) await cache.delete(k);   // older builds
+        await cache.put(url, new Response(new Blob(l.chunks), { headers: { "Content-Length": String(l.have) } }));
+        downloads.delete(url);
+        return;
+      } catch (err) {
+        if (attempt === 5) { l.failed = true; downloads.delete(url); wake(); return console.warn("image download failed:", err); }
+        await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));
+      }
+    }
+  })();
+  return l;
 }
 
 // A Range request to the network, retried: unkernel's HTTP disk does not retry, and one failed read
@@ -80,17 +128,3 @@ async function retried(req) {
     }
   }
 }
-
-// The page posts {cacheImage: url} after the app's first frame: download the image whole, once,
-// and drop images of older builds.
-self.addEventListener("message", (e) => {
-  const url = e.data?.cacheImage;
-  if (!url) return;
-  e.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    for (const k of await cache.keys()) if (isImage(new URL(k.url)) && k.url !== url) await cache.delete(k);
-    if (await cache.match(url)) return;
-    const res = await fetch(url);
-    if (res.status === 200) await cache.put(url, res);
-  })());
-});

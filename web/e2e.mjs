@@ -1,5 +1,6 @@
 // Usage: node web/e2e.mjs SITE_DIR [SCREENSHOT] [QUERY]   e.g. QUERY "?worker=0"
-// E2E_FLAKY=N: the server cuts every Nth Range response off halfway, like a bad mobile connection.
+// E2E_FLAKY=N: the server cuts the first and then every Nth image response off halfway, like a bad
+// mobile connection.
 // Serves the site like GitHub Pages (with Range requests), opens it as a phone in Chromium,
 // waits for the app's first frame, draws a stroke, and checks the stroke changed the canvas.
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
@@ -8,7 +9,7 @@ import { chromium, devices } from "playwright";
 const [root, shot = "e2e.png", query = ""] = process.argv.slice(2);
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
 const flaky = +(process.env.E2E_FLAKY ?? 0);
-let ranges = 0, cut = 0;
+let served = 0, cut = 0;
 const server = http.createServer((q, s) => {
   const f = path.join(root, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
   if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
@@ -16,7 +17,8 @@ const server = http.createServer((q, s) => {
   const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? "");
   const [a, b] = m ? [+m[1], m[2] ? +m[2] : size - 1] : [0, size - 1];
   s.writeHead(m ? 206 : 200, { ...h, "Content-Length": b - a + 1, ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }) });
-  if (m && flaky && ++ranges % flaky === 0) {   // send half, then drop the connection
+  if (q.method === "HEAD") return s.end();
+  if (/\.img(\.gz)?$/.test(f) && flaky && ++served % flaky === 1) {   // send half, then drop the connection
     cut++;
     return fs.createReadStream(f, { start: a, end: a + ((b - a) >> 1) }).on("end", () => s.destroy()).pipe(s, { end: false });
   }
@@ -27,7 +29,7 @@ const url = `http://localhost:${server.address().port}/${query}`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ ...devices["Pixel 7"] });
 let fetched = 0;   // disk image bytes from the network: the page's own requests, or the service worker's
-page.context().on("response", (r) => { if (r.url().endsWith(".img") && !r.fromServiceWorker()) fetched += +(r.headers()["content-length"] ?? 0); });
+page.context().on("response", (r) => { if (/\.img(\.gz)?$/.test(r.url()) && r.request().method() === "GET" && !r.fromServiceWorker()) fetched += +(r.headers()["content-length"] ?? 0); });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
 const status = () => page.textContent("#status");
 const t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1);
@@ -70,7 +72,7 @@ try {
     const after = await sample(stroke);
     ok = after.every((p, j) => p.some((v, k) => Math.abs(v - before[j][k]) > 40));
   }
-  console.log(`[${secs()} s] stroke ${ok ? "painted" : "NOT painted"}; image bytes fetched: ${(fetched / 2 ** 20).toFixed(1)} MiB${flaky ? `; ${cut} of ${ranges} range responses cut off` : ""}`);
+  console.log(`[${secs()} s] stroke ${ok ? "painted" : "NOT painted"}; image bytes fetched: ${(fetched / 2 ** 20).toFixed(1)} MiB${flaky ? `; ${cut} of ${served} image responses cut off` : ""}`);
   await page.waitForFunction(() => /Julia: \d+ ms/.test(document.getElementById("status").textContent), null, { timeout: 10_000 })
     .catch(() => { ok = false; console.log("the app's frame report never arrived"); });
   console.log(`[${secs()} s] ${await status()}`);

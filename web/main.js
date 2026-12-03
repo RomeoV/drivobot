@@ -38,7 +38,8 @@ const vm = await createKernel({
   worker,
   display: size,
   memoryMiB: 512,
-  // web/build.sh renames the image to jlpaint-<content hash>.img, so caches never mix two builds.
+  // web/build.sh renames the image to jlpaint-<content hash>.img, so caches never mix two builds;
+  // sw.js downloads it as jlpaint-<hash>.img.gz.
   disks: [{ kind: "http", url: vm_image, readOnly: true }],  // /dev/wda, label jlpaint
   onProgress: (p) => log(`Booting Linux… (${p.stage}, ${secs()} s)`),
 });
@@ -81,7 +82,7 @@ const img = new ImageData(size.width, size.height);
     const f = await vm.readFrame(img.data);
     if (!f) continue;
     ctx.putImageData(f.data === img.data ? img : new ImageData(f.data, f.width, f.height), 0, 0);
-    if (!frames++) navigator.serviceWorker?.ready.then((r) => r.active?.postMessage({ cacheImage: vm_image }));
+    frames++;
   }
 })().catch(fail);
 

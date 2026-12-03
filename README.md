@@ -12,12 +12,14 @@ and reads touch input from evdev.
   (what `--trim` rejects).
 - `tools/mkimage.py`: turns the `juliac --bundle` output into a small ext4 image: unused
   shared libraries and docs dropped, the rest stripped, glibc added, checked to render the
-  same PNG. The page reads it lazily with HTTP Range requests.
+  same PNG. unkernel reads it with HTTP Range requests; `web/build.sh` also ships it gzipped.
 - `web/e2e.mjs`: CI browser test: serves the site, opens it as a phone in Chromium, checks a
   stroke gets painted, and logs startup time and frame rate.
 - `web/sw.js`: service worker caching everything: the page and unkernel's files (pre-cached), and
-  the content-addressed disk image, downloaded whole after the app's first frame (Range requests
-  are then sliced from it). After one full visit the page starts offline.
+  the content-addressed disk image. The app reads nearly all of the image at startup, so the
+  worker downloads it once as `.img.gz` (a third of the size), decompresses it as it arrives, and
+  answers unkernel's Range requests from it as soon as their bytes are in. Once complete it is
+  cached, and the page then starts offline.
 - `web/`: the page; `main.js` boots unkernel, mounts the image, runs the app, and bridges
   the canvas to the framebuffer and touch input.
 - `vendor/Luxor.jl`: Luxor 4.6.0 patched for `--trim`: fixes a typo (`Cairo.stroke_preserve_transformed`
