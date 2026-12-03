@@ -44,15 +44,15 @@ async function networkFirst(req) {
 // The disk image: Range requests are answered from the cached whole image, else from its download.
 async function image(req) {
   const range = /bytes=(\d+)-(\d*)/.exec(req.headers.get("Range") ?? "");
-  const hit = await (await caches.open(CACHE)).match(req.url);
-  if (!range) return hit ?? fetch(req);
+  const hit = await cached(req.url);
+  if (!range) return hit ? new Response(hit.blob, { headers: hit.headers }) : fetch(req);
   const l = hit ? null : download(req.url);
   const head = hit ? hit.headers : await l.head.catch(() => null);
   if (head === null) return retried(req);
   const size = +head.get("Content-Length");
   const a = +range[1], b = range[2] ? Math.min(+range[2], size - 1) : size - 1;
   let body;
-  if (hit) body = (await hit.blob()).slice(a, b + 1);
+  if (hit) body = hit.blob.slice(a, b + 1);
   else {
     while (l.have <= b && !l.failed) await l.tick;
     if (l.failed) return retried(req);   // e.g. no .gz next to the image: plain Range requests
@@ -62,6 +62,14 @@ async function image(req) {
     "Content-Type": "application/octet-stream", "Content-Length": String(b - a + 1),
     "Content-Range": `bytes ${a}-${b}/${size}`, "Accept-Ranges": "bytes", ETag: head.get("ETag") ?? "",
   } });
+}
+
+// The cached whole image as {blob, headers}, looked up once per worker: a cache lookup per Range
+// request (a hundred at startup) made an offline start several times slower, in Firefox above all.
+const blobs = new Map();
+function cached(url) {
+  if (!blobs.has(url)) blobs.set(url, caches.open(CACHE).then((c) => c.match(url)).then(async (r) => r && { blob: await r.blob(), headers: r.headers }));
+  return blobs.get(url).then((hit) => hit ?? (blobs.delete(url), null));   // not cached yet: look again next time
 }
 
 // One download per image: <image>.gz, decompressed into chunks; restarted (skipping what we have)
