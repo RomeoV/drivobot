@@ -109,7 +109,7 @@ mutable struct App
     last::Union{Nothing,Tuple{Float64,Float64}}
     dirty::UnitRange{Int}                      # rows changed since the last present
     stroke::Vector{V2}                         # the stroke being drawn
-    pl::Union{Nothing,Planner}   # the racing line being planned
+    pl::Union{Nothing,Planner{RaceLine.QDLDLKKT}}   # the racing line being planned
 end
 function App(w::Int, h::Int, params::Params = Params())
     frame = zeros(UInt32, w, h)  # column-major (w, h) == row-major rows of w pixels
@@ -152,7 +152,7 @@ end
 px(q::V2) = q / MPP
 function scene!(a::App)   # the track and the current racing line, coloured by speed (blue slow, red fast)
     background!(a)
-    pl = a.pl::Planner
+    pl = a.pl::Planner{RaceLine.QDLDLKKT}
     c = a.ctx
     set_line_join(c, Cairo.CAIRO_LINE_JOIN_ROUND)
     for k in 0:300

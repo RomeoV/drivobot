@@ -4,7 +4,7 @@ environment_id = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 environment_name = "RaceLine"
 julia_version = "1.14.0-beta2"
 manifest_format = "2.2"
-project_hash = "f1f32b119eac3a9ac9a33758ea394f77fb1d5ba2"
+project_hash = "dd6b73b6b62958fdfac398173e0fb0a5650b27b1"
 
 [[deps.AMD]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse_jll"]
@@ -21,6 +21,13 @@ uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
 version = "1.11.0"
 
     [deps.Artifacts.syntax]
+    julia_version = "1.14.0"
+
+[[deps.Base64]]
+uuid = "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f"
+version = "1.11.0"
+
+    [deps.Base64.syntax]
     julia_version = "1.14.0"
 
 [[deps.Clarabel]]
@@ -48,6 +55,22 @@ version = "1.11.0"
     [deps.Dates.syntax]
     julia_version = "1.14.0"
 
+[[deps.InteractiveUtils]]
+deps = ["Markdown"]
+uuid = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
+version = "1.11.0"
+
+    [deps.InteractiveUtils.syntax]
+    julia_version = "1.14.0"
+
+[[deps.JuliaSyntaxHighlighting]]
+deps = ["StyledStrings"]
+uuid = "ac6e5ff7-fb65-4e79-a425-ec3bc9c03011"
+version = "1.13.0"
+
+    [deps.JuliaSyntaxHighlighting.syntax]
+    julia_version = "1.12.0"
+
 [[deps.Libdl]]
 uuid = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
 version = "1.11.0"
@@ -61,6 +84,21 @@ uuid = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 version = "1.14.0"
 
     [deps.LinearAlgebra.syntax]
+    julia_version = "1.14.0"
+
+[[deps.Logging]]
+uuid = "56ddb016-857b-54e1-b83d-db4d58db5568"
+version = "1.11.0"
+
+    [deps.Logging.syntax]
+    julia_version = "1.14.0"
+
+[[deps.Markdown]]
+deps = ["Base64", "JuliaSyntaxHighlighting", "StyledStrings"]
+uuid = "d6f4376e-aef5-505a-96c1-9c027394607a"
+version = "1.11.0"
+
+    [deps.Markdown.syntax]
     julia_version = "1.14.0"
 
 [[deps.OpenBLAS_jll]]
@@ -109,7 +147,7 @@ version = "0.4.1"
     julia_version = "1.0.0"
 
 [[deps.RaceLine]]
-deps = ["Clarabel", "LinearAlgebra", "SparseArrays", "StaticArrays"]
+deps = ["Clarabel", "LinearAlgebra", "SparseArrays", "StaticArrays", "Test"]
 path = "."
 uuid = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 version = "0.1.0"
@@ -174,6 +212,13 @@ version = "1.4.5"
     [deps.StaticArraysCore.syntax]
     julia_version = "1.6.0"
 
+[[deps.StyledStrings]]
+uuid = "f489334b-da3d-4c2e-b8f0-e476e12c162b"
+version = "1.13.0"
+
+    [deps.StyledStrings.syntax]
+    julia_version = "1.11.0"
+
 [[deps.SuiteSparse_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "Libdl", "libblastrampoline_jll"]
 uuid = "bea87d4a-7f5b-5778-9afe-8cc45184846c"
@@ -189,6 +234,14 @@ version = "1.0.3"
 
     [deps.TOML.syntax]
     julia_version = "1.6.0"
+
+[[deps.Test]]
+deps = ["InteractiveUtils", "Logging", "Random", "Serialization"]
+uuid = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+version = "1.11.0"
+
+    [deps.Test.syntax]
+    julia_version = "1.14.0"
 
 [[deps.Unicode]]
 uuid = "4ec0a83e-493e-50e2-b9ac-8f72acf5a8f5"

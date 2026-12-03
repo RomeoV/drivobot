@@ -19,7 +19,9 @@ module RaceLine
 using LinearAlgebra, SparseArrays, StaticArrays
 import Clarabel
 
-export Track, Params, Planner, step!, solve!, positions, speeds, laptime
+export Track, Params, Planner, BandedKKT, step!, solve!, positions, speeds, laptime
+
+include("bandedkkt.jl")
 
 const V2 = SVector{2,Float64}
 rot(v::V2) = V2(-v[2], v[1])
@@ -91,18 +93,14 @@ end
 "Positions p_k = c(θ_k) + n_k N(θ_k)."
 positions(tr::Track, θ, n) = [(cd = centerline(tr, θ[k]); cd[1] + n[k] * rot(normalize(cd[2]))) for k in eachindex(θ)]
 
-# periodic central differences with spacing 1/N
-d1(p, k) = (p[mod1(k + 1, end)] - p[mod1(k - 1, end)]) * (length(p) / 2)
-d2(p, k) = (p[mod1(k + 1, end)] - 2p[k] + p[mod1(k - 1, end)]) * length(p)^2
-d3(p, k) = (p[mod1(k + 2, end)] - 2p[mod1(k + 1, end)] + 2p[mod1(k - 1, end)] - p[mod1(k - 2, end)]) * (length(p)^3 / 2)
-"The same differences as sparse matrices acting on stacked 2D points."
-function dmats(N)
-    circ(st) = sparse([mod1(k, N) for k in 1:N for _ in st], [mod1(k + o, N) for k in 1:N for (o, _) in st],
-                      Float64[c for _ in 1:N for (_, c) in st], N, N)
-    I2 = sparse(1.0I, 2, 2)
-    (kron(circ(((-1, -N / 2), (1, N / 2))), I2), kron(circ(((-1, 1.0N^2), (0, -2.0N^2), (1, 1.0N^2))), I2),
-     kron(circ(((-2, -N^3 / 2), (-1, 1.0N^3), (1, -1.0N^3), (2, N^3 / 2))), I2))
-end
+# periodic central differences with spacing 1/N, as stencils (offset, coefficient) times N^order
+const S1 = [(-1, -0.5), (1, 0.5)]
+const S2 = [(-1, 1.0), (0, -2.0), (1, 1.0)]
+const S3 = [(-2, -0.5), (-1, 1.0), (1, -1.0), (2, 0.5)]
+dk(p, k, S, r) = length(p)^r * sum(c * p[mod1(k + o, length(p))] for (o, c) in S)
+d1(p, k) = dk(p, k, S1, 1)
+d2(p, k) = dk(p, k, S2, 2)
+d3(p, k) = dk(p, k, S3, 3)
 
 "Longitudinal (along-velocity) acceleration v·a/‖v‖."
 glong(v::V2, a::V2) = dot(v, a) / norm(v)
@@ -148,25 +146,60 @@ function speed_profile(tr::Track, prm::Params; M::Int = 8prm.N)
     return θ, T
 end
 
-# --- SCP ---
+# --- The SCP subproblem, assembled in place on a fixed sparsity pattern ---
 
-mutable struct Planner
+"""
+A sparse matrix filled from triplets (i, j, v) emitted in the same order every time: the first
+time they define the pattern (duplicates add up), later only their values are scattered into it.
+"""
+mutable struct Assembly
+    I::Vector{Int}; J::Vector{Int}; V::Vector{Float64}; t::Int
+    M::SparseMatrixCSC{Float64,Int}; map::Vector{Int}
+end
+Assembly(m, n) = Assembly(Int[], Int[], Float64[], 0, spzeros(m, n), Int[])
+function put!(a::Assembly, i::Int, j::Int, v::Float64)
+    a.t += 1
+    a.t > length(a.V) ? (push!(a.I, i); push!(a.J, j); push!(a.V, v)) : (a.V[a.t] = v)
+    return nothing
+end
+function finish!(a::Assembly)
+    if isempty(a.map)
+        M = a.M = sparse(a.I, a.J, a.V, size(a.M)...)
+        a.map = [M.colptr[j] - 1 + searchsortedfirst(view(M.rowval, M.colptr[j]:M.colptr[j+1]-1), i) for (i, j) in zip(a.I, a.J)]
+    else
+        nz = fill!(a.M.nzval, 0.0)
+        for t in eachindex(a.V); nz[a.map[t]] += a.V[t]; end
+    end
+    a.t = 0
+    return a.M
+end
+
+const SETTINGS = Clarabel.Settings(iterative_refinement_enable = false, presolve_enable = false)
+const QDLDLKKT = Clarabel.DirectLDLKKTSolver{Float64,Clarabel.QDLDLDirectLDLSolver{Float64}}
+
+mutable struct Planner{K}
     tr::Track; prm::Params
     θ::Vector{Float64}; n::Vector{Float64}; s::Float64
     J0::Float64; s0::Float64
     f::Float64                   # objective of the current iterate
     δu::Float64; δn::Float64     # trust region
     iters::Int; accepted::Int; done::Bool
-    D::NTuple{3,SparseMatrixCSC{Float64,Int}}
+    # the linearization p_k = c̄_k + gu_k u_k + gn_k n_k, and the subproblem built from it
+    c̄::Vector{V2}; gu::Vector{V2}; gn::Vector{V2}
+    P::Assembly; A::Assembly; q::Vector{Float64}; b::Vector{Float64}
+    solver::Union{Nothing,Clarabel.Solver{Float64,K}}
 end
 
 objective(pl::Planner, J, s) = J / (pl.prm.N * pl.J0) + pl.prm.λ * s / pl.s0
 
-function Planner(tr::Track, prm::Params = Params())
+function Planner(tr::Track, prm::Params = Params(); kkt::Type{K} = QDLDLKKT) where {K}
     θ, T = speed_profile(tr, prm)
-    n = zeros(prm.N)
+    N = prm.N
+    n = zeros(N)
     J, s = exact(positions(tr, θ, n), prm)
-    pl = Planner(tr, prm, θ, n, s, J / prm.N, s, 0.0, 0.05tr.L, tr.w / 4, 0, 0, false, dmats(prm.N))
+    pl = Planner{K}(tr, prm, θ, n, s, J / N, s, 0.0, 0.05tr.L, tr.w / 4, 0, 0, false,
+                    zeros(V2, N), zeros(V2, N), zeros(V2, N),
+                    Assembly(2N + 1, 2N + 1), Assembly(12N, 2N + 1), zeros(2N + 1), zeros(12N), nothing)
     pl.f = objective(pl, J, s)
     return pl
 end
@@ -176,66 +209,100 @@ positions(pl::Planner) = positions(pl.tr, pl.θ, pl.n)
 "Physical speed at each grid point."
 speeds(pl::Planner) = (p = positions(pl); [norm(d1(p, k)) / laptime(pl) for k in eachindex(p)])
 
-"The SCP subproblem around the current iterate, in Clarabel's form: min ½x'Px + q'x, b - Ax ∈ K."
-function subproblem(pl::Planner)
-    (; tr, prm, θ, n, s0, J0) = pl
-    N, L, nx, iσ = prm.N, tr.L, 2prm.N + 1, 2prm.N + 1
-    D1, D2, D3 = pl.D
-    cbar, G = zeros(2N), spzeros(2N, nx)          # p = cbar + G x  (stacked 2D points)
+iu(k) = 2k - 1   # x = (u_1, n_1, …, u_N, n_N, σ)
+in_(k) = 2k
+
+"""
+Assemble the SCP subproblem around the current iterate in Clarabel's form,
+min ½x'Px + q'x s.t. b - Ax ∈ ℝ₊^9N × SOC(3)^N. Rows of A, N each: drive, brake, n ≤ w/2, -n ≤ w/2,
+θ_k ≤ θ_{k+1}, trust region ±u and ±(n - n̄); then one cone (μg s, (D₂p)_k) per k. θ₁ = 0 is kept
+by leaving u₁ out of every row, with cost ½u₁², rather than by an equality.
+"""
+function assemble!(pl::Planner)
+    (; tr, prm, θ, n, s0, c̄, gu, gn, P, A, q, b) = pl
+    N, L, iσ = prm.N, tr.L, 2prm.N + 1
     for k in 1:N
         c, dc, ddc = centerline(tr, θ[k])
         t = normalize(dc)
-        Nk, dNk = rot(t), rot((ddc - dot(t, ddc) * t) / norm(dc))
-        cbar[2k-1:2k] = c
-        G[2k-1:2k, 2k-1] = (dc + n[k] * dNk) / L
-        G[2k-1:2k, 2k] = Nk
+        c̄[k], gn[k] = c, rot(t)
+        gu[k] = k == 1 ? zero(V2) : (dc + n[k] * rot((ddc - dot(t, ddc) * t) / norm(dc))) / L
     end
-    D1c, D2c, D3c = D1 * cbar, D2 * cbar, D3 * cbar
-    D1G, D2G, D3G = D1 * G, D2 * G, D3 * G
-    w = 2 / (N * J0)
-    P = w * (D3G' * D3G)
-    q = w * (D3G' * D3c); q[iσ] += prm.λ
-    # linearized longitudinal acceleration t̄·a + (ā⊥/‖v̄‖)·v, at the current iterate
-    xbar = zeros(nx); xbar[2:2:2N] = n
-    pbar = cbar + G * xbar
-    D1p, D2p = D1 * pbar, D2 * pbar
-    Tt, Wv = spzeros(N, 2N), spzeros(N, 2N)
+    p̄ = [c̄[k] + n[k] * gn[k] for k in 1:N]
+    # row `row` += γ·(D p)_k for the stencil S scaled by sc (γ = sgn sc α c per point); returns its value at x = 0
+    function form!(row, k, S, sc, α::V2, sgn)
+        val = 0.0
+        for (o, c) in S
+            j = mod1(k + o, N)
+            γ = (sgn * sc * c) * α
+            put!(A, row, iu(j), dot(γ, gu[j])); put!(A, row, in_(j), dot(γ, gn[j]))
+            val += dot(γ, c̄[j])
+        end
+        return val
+    end
+    for k in 1:N, (r, sgn, amax) in ((k, 1.0, prm.a_drive), (N + k, -1.0, prm.a_brake))
+        v, a = d1(p̄, k), d2(p̄, k)                      # longitudinal acceleration, linearized: t̄·a + w̄·v
+        t = normalize(v)
+        b[r] = -(form!(r, k, S2, N^2, t, sgn) + form!(r, k, S1, N, (a - dot(a, t) * t) / norm(v), sgn))
+        put!(A, r, iσ, -amax * s0)
+    end
     for k in 1:N
-        v̄, ā = V2(D1p[2k-1], D1p[2k]), V2(D2p[2k-1], D2p[2k])
-        t = normalize(v̄)
-        Tt[k, 2k-1:2k] = t
-        Wv[k, 2k-1:2k] = (ā - dot(ā, t) * t) / norm(v̄)
+        j = mod1(k + 1, N)
+        for (r, i, v, bk) in ((2N + k, in_(k), 1.0, tr.w / 2), (3N + k, in_(k), -1.0, tr.w / 2),
+                              (5N + k, iu(k), 1.0, pl.δu), (6N + k, iu(k), -1.0, pl.δu),
+                              (7N + k, in_(k), 1.0, pl.δn + n[k]), (8N + k, in_(k), -1.0, pl.δn - n[k]))
+            put!(A, r, i, i == 1 ? 0.0 : v); b[r] = bk
+        end
+        put!(A, 4N + k, iu(k), k == 1 ? 0.0 : 1 / L); put!(A, 4N + k, iu(j), j == 1 ? 0.0 : -1 / L)
+        b[4N+k] = θ[j] - θ[k] + (k == N)
+        r = 9N + 3(k - 1)
+        put!(A, r + 1, iσ, -prm.μg * s0); b[r+1] = 0.0
+        b[r+2] = -form!(r + 2, k, S2, N^2, V2(1, 0), -1.0)
+        b[r+3] = -form!(r + 3, k, S2, N^2, V2(0, 1), -1.0)
     end
-    gA, gb = Tt * D2G + Wv * D1G, Tt * D2c + Wv * D1c
-    sel(cols, c = 1.0) = sparse(1:N, cols, fill(c, N), N, nx)   # row k: c x[cols[k]]
-    Eu, En = sel(1:2:2N), sel(2:2:2N)
-    Eu1 = sel([3:2:2N; 1])                            # u_{k+1}
-    Σ(c) = sel(fill(iσ, N), c)                        # c σ in every row
-    dθ = [θ[mod1(k + 1, N)] - θ[k] + (k == N) for k in 1:N]
-    socA = -[Σ(prm.μg * s0); D2G]                     # rows (σ_k; a_k), reordered per cone below
-    socb = [zeros(N); D2c]
-    perm = vec([r == 0 ? k : N + 2(k - 1) + r for r in 0:2, k in 1:N])
-    # (folds over one element type: a long literal vcat dispatches dynamically under --trim)
-    A = foldl(vcat, [sparse([1], [1], [1.0], 1, nx), gA - Σ(prm.a_drive * s0), -gA - Σ(prm.a_brake * s0),
-                      En, -En, (Eu - Eu1) / L, Eu, -Eu, En, -En, socA[perm, :]])
-    b = reduce(vcat, [[0.0], -gb, gb, fill(tr.w / 2, 2N), dθ, fill(pl.δu, 2N), pl.δn .+ n, pl.δn .- n, socb[perm]])
-    cones = Clarabel.SupportedCone[Clarabel.ZeroConeT(1); Clarabel.NonnegativeConeT(9N); fill(Clarabel.SecondOrderConeT(3), N)]
-    return P, q, A, b, cones, D3G, D3c
+    # jerk ‖D₃p‖² / (N J₀): P = w Σ_k J_k'J_k and q = w Σ_k J_k'(D₃c̄)_k, upper triangle of P
+    w = 2 / (N * pl.J0)
+    fill!(q, 0.0); q[iσ] = prm.λ
+    put!(P, 1, 1, 1.0)
+    for k in 1:N
+        r0 = d3(c̄, k)
+        for (o, c) in S3
+            j = mod1(k + o, N)
+            q[iu(j)] += w * N^3 * c * dot(gu[j], r0); q[in_(j)] += w * N^3 * c * dot(gn[j], r0)
+            for (o2, c2) in S3
+                j2 = mod1(k + o2, N)
+                for (ia, ga) in ((iu(j), gu[j]), (in_(j), gn[j])), (ib, gb) in ((iu(j2), gu[j2]), (in_(j2), gn[j2]))
+                    ia <= ib && put!(P, ia, ib, w * N^6 * c * c2 * dot(ga, gb))
+                end
+            end
+        end
+    end
+    return finish!(P), finish!(A)
 end
 
-const SETTINGS = Clarabel.Settings(iterative_refinement_enable = false, presolve_enable = false)
+"Solve the subproblem, reusing the solver (and its KKT pattern and ordering) after the first time."
+function solve_subproblem!(pl::Planner{K}) where {K}
+    P, A = assemble!(pl)
+    s = pl.solver
+    if s === nothing
+        cones = Clarabel.SupportedCone[Clarabel.NonnegativeConeT(9pl.prm.N); fill(Clarabel.SecondOrderConeT(3), pl.prm.N)]
+        s = pl.solver = Clarabel.Solver(P, pl.q, A, pl.b, cones, SETTINGS, K)
+    else
+        Clarabel.update_P!(s, P.nzval); Clarabel.update_A!(s, A.nzval)
+        Clarabel.update_q!(s, pl.q); Clarabel.update_b!(s, pl.b)
+    end
+    return Clarabel.solve!(s).x
+end
 
 "One SCP step: solve the subproblem, then accept or reject it by the ratio test. Returns true if accepted."
-function step!(pl::Planner; settings = SETTINGS)
+function step!(pl::Planner)
     pl.done && return false
-    (; prm, tr) = pl
+    (; prm, tr, c̄, gu, gn) = pl
     N = prm.N
-    P, q, A, b, cones, D3G, D3c = subproblem(pl)
-    sol = Clarabel.solve!(Clarabel.Solver(P, q, A, b, cones, settings))
-    x = sol.x
-    model = sum(abs2, D3G * x + D3c) / (N * pl.J0) + prm.λ * x[end]
+    x = solve_subproblem!(pl)
+    plin = [c̄[k] + x[iu(k)] * gu[k] + x[in_(k)] * gn[k] for k in 1:N]
+    model = sum(k -> sum(abs2, d3(plin, k)), 1:N) / (N * pl.J0) + prm.λ * x[end]
     pred = pl.f - model
-    θ = pl.θ .+ x[1:2:2N] ./ tr.L
+    θ = [pl.θ[k] + x[iu(k)] / tr.L for k in 1:N]
     n = x[2:2:2N]
     J, s = exact(positions(tr, θ, n), prm)
     f = objective(pl, J, s)

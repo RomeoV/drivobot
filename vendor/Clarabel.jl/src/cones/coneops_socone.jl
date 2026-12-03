@@ -118,8 +118,8 @@ function update_scaling!(
     s1 = @view s[2:end];
     z1 = @view z[2:end];
     λ1 = @view K.λ[2:end];
-    λ1 .= ((γ + z[1]/zscale)/sscale).*s1 +((γ + s[1]/sscale)/zscale).*z1 
-    K.λ[2:end] *= inv(s[1]/sscale + z[1]/zscale + 2*γ)
+    λ1 .= ((γ + z[1]/zscale)/sscale).*s1 .+ ((γ + s[1]/sscale)/zscale).*z1
+    λ1 .*= inv(s[1]/sscale + z[1]/zscale + 2*γ)
     K.λ .*= sqrt(sscale*zscale)
 
     #Populate sparse expansion terms if allocated
@@ -210,7 +210,7 @@ function mul_Hs!(
     c = 2*dot(K.w,x)
     y .= x
     y[1] = -x[1]
-    y .+= c*K.w
+    y .+= c .* K.w
     y .*= K.η^2  
     return nothing
 end
@@ -254,7 +254,7 @@ function Δs_from_Δz_offset!(
     @views λ1ds1  = dot(K.λ[2:end],ds[2:end])
     @views w1ds1  = dot(K.w[2:end],ds[2:end])
 
-    out .= -z
+    out .= .-z
     out[1] = +z[1]
 
     c = K.λ[1]*ds[1] - λ1ds1

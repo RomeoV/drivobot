@@ -35,7 +35,6 @@ module Clarabel
     include("./info.jl")
     include("./solution.jl")
     include("./kktsolvers/direct-ldl/includes.jl")
-    include("./kktsolvers/kktsolver_defaults.jl")
     include("./kktsolvers/kktsolver_directldl.jl")
     include("./kktsystem.jl")
     include("./solver.jl")

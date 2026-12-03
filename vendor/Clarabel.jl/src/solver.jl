@@ -1,5 +1,5 @@
 """
-    Solver(P, q, A, b, cones, [settings]; kkt = DirectLDLKKTSolver{T,QDLDLDirectLDLSolver{T}})
+    Solver(P, q, A, b, cones, [settings, [kkt = DirectLDLKKTSolver{T,QDLDLDirectLDLSolver{T}}]])
 
 Solves min ½x'Px + q'x s.t. Ax + s = b, s ∈ K with `solve!`. Every field is concrete, so that
 `juliac --trim` can compile it; `kkt` is the type of the KKT solver, built by
@@ -22,8 +22,8 @@ end
 
 function Solver(
     P::SparseMatrixCSC{T,DefaultInt}, q::Vector{T}, A::SparseMatrixCSC{T,DefaultInt}, b::Vector{T},
-    cones::Vector{SupportedCone}, settings::Settings{T} = Settings{T}();
-    kkt::Type{K} = DirectLDLKKTSolver{T,QDLDLDirectLDLSolver{T}},
+    cones::Vector{SupportedCone}, settings::Settings{T} = Settings{T}(),
+    kkt::Type{K} = DirectLDLKKTSolver{T,QDLDLDirectLDLSolver{T}},   # (positional: a keyword loses the type under --trim)
 ) where {T <: AbstractFloat, K <: AbstractKKTSolver{T}}
     _check_dimensions(P,q,A,b,cones)
     timers = Stopwatch()
