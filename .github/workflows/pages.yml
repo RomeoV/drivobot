@@ -13,10 +13,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
         with: { version: "1.14.0-beta2" }
-      - uses: julia-actions/cache@v2
+      - uses: julia-actions/cache@v3
       - name: Install JuliaC
         run: |
           julia -e 'using Pkg; Pkg.Apps.add("JuliaC")'
@@ -32,11 +32,11 @@ jobs:
         run: ./build/bin/jlpaint --png jlpaint.png
       - name: Disk image
         run: python3 tools/mkimage.py build jlpaint.img
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - name: Site
         run: web/build.sh jlpaint.img site
-      - uses: actions/cache@v4   # the browser for the tests, per Playwright version
+      - uses: actions/cache@v6   # the browser for the tests, per Playwright version
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
@@ -59,10 +59,10 @@ jobs:
           wait $d || s=1; wait $e || echo "Firefox on the live site: FAILED (report only)"
           for f in e2e-worker.log e2e-inline.log e2e-flaky.log e2e-upgrade.log e2e-firefox.log e2e-firefox-live.log; do echo "== $f"; cat $f; done
           exit $s
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: "*.png" }
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with: { path: site }
 
   deploy:
@@ -73,4 +73,4 @@ jobs:
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
