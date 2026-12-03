@@ -12,6 +12,8 @@ and reads touch input from evdev.
 - `tools/mkimage.py`: turns the `juliac --bundle` output into a small ext4 image: unused
   shared libraries and docs dropped, the rest stripped, glibc added, checked to render the
   same PNG. The page reads it lazily with HTTP Range requests.
+- `web/e2e.mjs`: CI browser test: serves the site, opens it as a phone in Chromium, checks a
+  stroke gets painted, and logs startup time and frame rate.
 - `web/`: the page; `main.js` boots unkernel, mounts the image, runs the app, and bridges
   the canvas to the framebuffer and touch input.
 - `vendor/LazyJLLWrappers.jl`: LazyJLLWrappers 1.2.7 patched for `--trim`: lazy library

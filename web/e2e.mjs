@@ -1,0 +1,73 @@
+// Usage: node web/e2e.mjs SITE_DIR [SCREENSHOT]
+// Serves the site like GitHub Pages (with Range requests), opens it as a phone in Chromium,
+// waits for the app's first frame, draws a stroke, and checks the stroke changed the canvas.
+import http from "node:http"; import fs from "node:fs"; import path from "node:path";
+import { chromium, devices } from "playwright";
+
+const [root, shot = "e2e.png"] = process.argv.slice(2);
+const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
+const server = http.createServer((q, s) => {
+  const f = path.join(root, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
+  if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
+  const size = fs.statSync(f).size, h = { "Content-Type": types[path.extname(f)] ?? "application/octet-stream", "Accept-Ranges": "bytes", ETag: `"${size}"` };
+  const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? "");
+  const [a, b] = m ? [+m[1], m[2] ? +m[2] : size - 1] : [0, size - 1];
+  s.writeHead(m ? 206 : 200, { ...h, "Content-Length": b - a + 1, ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }) });
+  fs.createReadStream(f, { start: a, end: b }).pipe(s);
+}).listen(0);
+const url = `http://localhost:${server.address().port}/`;
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ ...devices["Pixel 7"] });
+let fetched = 0;
+page.on("response", async (r) => { if (r.url().endsWith(".img")) fetched += +(r.headers()["content-length"] ?? 0); });
+page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+const status = () => page.textContent("#status");
+const t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1);
+let ok = false;
+try {
+  await page.goto(url);
+  await page.waitForFunction(() => /Running|exited|failed|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 300_000 });
+  console.log(`[${secs()} s] ${await status()}`);
+  if (!/Running/.test(await status())) throw new Error("app did not start");
+
+  // Canvas samples, in canvas pixels, at fractions of its size.
+  const sample = (pts) => page.evaluate((pts) => {
+    const c = document.getElementById("screen"), g = c.getContext("2d");
+    return pts.map(([x, y]) => [...g.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data.slice(0, 3)]);
+  }, pts);
+  const stroke = [[0.3, 0.6], [0.5, 0.6], [0.7, 0.6]];
+  await page.waitForTimeout(2000);
+  const before = await sample(stroke);
+
+  // Rough frame rate: how often the top bar (which animates) changes.
+  const fps = await page.evaluate(() => new Promise((done) => {
+    const c = document.getElementById("screen"), g = c.getContext("2d");
+    let last = "", n = 0, end = performance.now() + 5000;
+    (function tick() {
+      const d = g.getImageData(0, 0, c.width, Math.max(1, c.height / 10 | 0)).data;
+      let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) | 0;
+      if (String(h) !== last) { n++; last = String(h); }
+      performance.now() < end ? requestAnimationFrame(tick) : done(n / 5);
+    })();
+  }));
+  console.log(`[${secs()} s] ~${fps.toFixed(1)} frames/s on this runner (top bar changes)`);
+
+  const box = await page.locator("#screen").boundingBox();
+  const at = ([fx, fy]) => [box.x + fx * box.width, box.y + fy * box.height];
+  await page.mouse.move(...at([0.25, 0.6])); await page.mouse.down();
+  for (let i = 0; i <= 30; i++) { await page.mouse.move(...at([0.25 + i * 0.5 / 30, 0.6])); await page.waitForTimeout(50); }
+  await page.mouse.up();
+  for (let i = 0; i < 60 && !ok; i++) {
+    await page.waitForTimeout(500);
+    const after = await sample(stroke);
+    ok = after.every((p, j) => p.some((v, k) => Math.abs(v - before[j][k]) > 40));
+  }
+  console.log(`[${secs()} s] stroke ${ok ? "painted" : "NOT painted"}; image bytes fetched: ${(fetched / 2 ** 20).toFixed(1)} MiB`);
+} catch (e) {
+  console.log(`[${secs()} s] ${e.message}; status: ${await status().catch(() => "?")}`);
+} finally {
+  await page.screenshot({ path: shot });
+  await browser.close(); server.close();
+}
+process.exit(ok ? 0 : 1);

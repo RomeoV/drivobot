@@ -36,8 +36,13 @@ jobs:
         with: { node-version: 24 }
       - name: Site
         run: web/build.sh jlpaint.img site
+      - name: Browser test (Chromium as a phone; the page, unkernel and the app end to end)
+        run: |
+          (cd web && npx playwright install --with-deps chromium)
+          node web/e2e.mjs site e2e.png
       - uses: actions/upload-artifact@v4
-        with: { name: jlpaint-png, path: jlpaint.png }
+        if: always()
+        with: { name: screenshots, path: "*.png" }
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
 
