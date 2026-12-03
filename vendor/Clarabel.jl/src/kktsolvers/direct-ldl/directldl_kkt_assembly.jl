@@ -1,4 +1,3 @@
-using SparseArrays, StaticArrays
 
 function _allocate_kkt_Hsblocks(
     ::Type{Z}, 

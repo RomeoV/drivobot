@@ -30,7 +30,7 @@ struct QDLDLWorkspace{Tf<:AbstractFloat,Ti<:Integer}
     Dinv::Vector{Tf}
 
     #number of positive values in D
-    positive_inertia::Ref{Ti}
+    positive_inertia::Base.RefValue{Ti}
 
     #The upper triangular matrix factorisation target
     #This is the post ordering PAPt of the original data
@@ -87,7 +87,7 @@ function QDLDLWorkspace(triuA::SparseMatrixCSC{Tf,Ti},
 
     #allocate for positive inertia count.  -1 to
     #start since we haven't counted anything yet
-    positive_inertia = Ref{Ti}(-1)
+    positive_inertia = Ref(Ti(-1))
 
     #number of regularized entries in D. None to start
     regularize_count = zeros(Ti,1)
@@ -112,7 +112,7 @@ struct QDLDLFactorisation{Tf<:AbstractFloat,Ti<:Integer}
     #workspace data
     workspace::QDLDLWorkspace{Tf,Ti}
     #is it logical factorisation only?
-    logical::Ref{Bool}
+    logical::Base.RefValue{Bool}
 end
 
 
@@ -151,7 +151,7 @@ function qdldl(A::SparseMatrixCSC{Tf,Ti};
         A = triu(A)
     else
         #either way, we take an internal copy
-        A = deepcopy(A)
+        A = copy(A)
     end
 
 
@@ -192,7 +192,7 @@ function qdldl(A::SparseMatrixCSC{Tf,Ti};
     #Psss a Ref{Bool} to the constructor since QDLDLFactorisation
     #is immutable.   All internal functions will just use a Bool
 
-    return QDLDLFactorisation(perm, iperm, L, Dinv, workspace, Ref{Bool}(logical))
+    return QDLDLFactorisation(perm, iperm, L, Dinv, workspace, Ref(logical))
 
 end
 
@@ -638,7 +638,7 @@ function permute_symmetric(
     isperm(iperm) || throw(ArgumentError("pinv must be a permutation"))
 
     if n != length(iperm)
-        throw(DimensionMismatch("Dimensions of sparse matrix A must equal the length of iperm, $((m,n)) != $(iperm)"))
+        throw(DimensionMismatch("Dimensions of sparse matrix A must equal the length of iperm"))
     end
 
     #we will record a mapping of entries from A to PAPt

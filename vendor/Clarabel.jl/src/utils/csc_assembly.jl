@@ -19,9 +19,9 @@ end
 function _csc_colcount_dense_triangle(K,initcol,blockcols,shape)
     cols  = initcol:(initcol + (blockcols - 1))
     if shape === :triu
-        @views K.colptr[cols] += 1:blockcols
+        @views K.colptr[cols] .+= (1:blockcols)
     else
-        @views K.colptr[cols] += blockcols:-1:1
+        @views K.colptr[cols] .+= (blockcols:-1:1)
     end
 end
 

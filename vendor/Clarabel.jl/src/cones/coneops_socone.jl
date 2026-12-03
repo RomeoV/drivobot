@@ -261,7 +261,7 @@ function Δs_from_Δz_offset!(
     out .*= c/resz
 
     out[1]              += K.η*w1ds1
-    @views out[2:end]  .+= K.η*(ds[2:end] + w1ds1/(1+K.w[1]).*K.w[2:end])
+    @views out[2:end]  .+= K.η.*(ds[2:end] .+ w1ds1/(1+K.w[1]).*K.w[2:end])
 
     out .*= (1/K.λ[1])
 
@@ -403,7 +403,7 @@ function inv_circ_op!(
     @views v = dot(y[2:end],z[2:end])
 
     x[1]      = (y[1]*z[1] - v)*pinv
-    @views x[2:end] .= pinv.*(v/y[1] - z[1]).*y[2:end] + (1/y[1]).*z[2:end]
+    @views x[2:end] .= pinv.*(v/y[1] - z[1]).*y[2:end] .+ (1/y[1]).*z[2:end]
 
     return nothing
 end

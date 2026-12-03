@@ -2,10 +2,10 @@
 # KKT System
 # ---------------
 
-mutable struct DefaultKKTSystem{T} <: AbstractKKTSystem{T}
+mutable struct DefaultKKTSystem{T, K <: AbstractKKTSolver{T}} <: AbstractKKTSystem{T}
 
     #the KKT system solver
-    kktsolver::AbstractKKTSolver{T}
+    kktsolver::K
 
     #solution vector for constant part of KKT solves
     x1::Vector{T}
@@ -20,17 +20,17 @@ mutable struct DefaultKKTSystem{T} <: AbstractKKTSystem{T}
     workz::Vector{T}
     work_conic::Vector{T}
 
-        function DefaultKKTSystem{T}(
+        function DefaultKKTSystem{T,K}(
             data::DefaultProblemData{T},
             cones::CompositeCone{T},
             settings::Settings{T}
-        ) where {T}
+        ) where {T,K}
 
         #basic problem dimensions
         (m, n) = (data.m, data.n)
 
         #create the linear solver.  Always LDL for now
-        kktsolver = DirectLDLKKTSolver{T}(data.P,data.A,cones,m,n,settings)
+        kktsolver = K(data.P,data.A,cones,m,n,settings)
 
         #the LHS constant part of the reduced solve
         x1   = zeros(T,n)
@@ -47,13 +47,12 @@ mutable struct DefaultKKTSystem{T} <: AbstractKKTSystem{T}
         #additional conic workspace vector compatible with s and z
         work_conic = zeros(T,m)
 
-        return new(kktsolver,x1,z1,x2,z2,workx,workz,work_conic)
+        return new{T,K}(kktsolver,x1,z1,x2,z2,workx,workz,work_conic)
 
     end
 
 end
 
-DefaultKKTSystem(args...) = DefaultKKTSystem{DefaultFloat}(args...)
 
 function kkt_linear_solver_info(kktsystem::DefaultKKTSystem{T}) where{T}
     return kktsolver_linear_solver_info(kktsystem.kktsolver)

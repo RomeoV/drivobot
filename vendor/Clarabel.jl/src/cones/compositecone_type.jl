@@ -6,10 +6,7 @@
 
 struct CompositeCone{T} <: AbstractCone{T}
 
-    cones::Vector{AbstractCone{T}}
-
-    #count of each cone type
-    type_counts::Dict{Type,DefaultInt}
+    cones::Vector{ConeT{T}}
 
     #overall size of the composite cone
     numel::DefaultInt
@@ -27,9 +24,7 @@ struct CompositeCone{T} <: AbstractCone{T}
 
     function CompositeCone{T}(cone_specs::Vector{SupportedCone}) where {T}
 
-        cones  = sizehint!(AbstractCone{T}[],length(cone_specs))
-
-        type_counts = Dict{Type,DefaultInt}()
+        cones  = sizehint!(ConeT{T}[],length(cone_specs))
 
         #assumed symmetric to start
         _is_symmetric = true
@@ -42,10 +37,6 @@ struct CompositeCone{T} <: AbstractCone{T}
             #update global problem symmetry
             _is_symmetric = _is_symmetric && is_symmetric(cone)
 
-            #increment type counts 
-            key = ConeDict[typeof(coneT)]
-            haskey(type_counts,key) ? type_counts[key] += 1 : type_counts[key] = 1
-            
             push!(cones,cone)
         end
 
@@ -60,7 +51,7 @@ struct CompositeCone{T} <: AbstractCone{T}
         rng_cones  = collect(rng_cones_iterator(cones));
         rng_blocks = collect(rng_blocks_iterator(cones));
 
-        obj = new(cones,type_counts,numel,degree,rng_cones,rng_blocks,_is_symmetric)
+        obj = new(cones,numel,degree,rng_cones,rng_blocks,_is_symmetric)
     end
 end
 
@@ -80,13 +71,6 @@ Base.length(S::CompositeCone{T}) where{T} = length(S.cones)
 Base.eachindex(S::CompositeCone{T}) where{T} = eachindex(S.cones)
 Base.IndexStyle(S::CompositeCone{T}) where{T} = IndexStyle(S.cones)
 
-function get_type_count(cones::CompositeCone{T}, type::Type) where {T}
-    if haskey(cones.type_counts,type)
-        return cones.type_counts[type]
-    else
-        return 0
-    end
-end
 
 
 
@@ -94,20 +78,21 @@ end
 # iterators to generate indices into vectors 
 # in a cone or cone-related blocks in the Hessian
 struct RangeConesIterator{T}
-    cones::Vector{AbstractCone{T}}
+    cones::Vector{ConeT{T}}
 end
 struct RangeBlocksIterator{T} 
-    cones::Vector{AbstractCone{T}}
+    cones::Vector{ConeT{T}}
 end
 
-function rng_cones_iterator(cones::Vector{AbstractCone{T}}) where{T}
+function rng_cones_iterator(cones::Vector{ConeT{T}}) where{T}
     RangeConesIterator(cones)
 end
 
-function rng_blocks_iterator(cones::Vector{AbstractCone{T}}) where{T}
+function rng_blocks_iterator(cones::Vector{ConeT{T}}) where{T}
     RangeBlocksIterator(cones)
 end
 
+Base.eltype(::Type{<:Union{RangeConesIterator,RangeBlocksIterator}}) = UnitRange{DefaultInt}
 Base.length(iter::RangeConesIterator) =  length(iter.cones)
 Base.length(iter::RangeBlocksIterator) = length(iter.cones)
 

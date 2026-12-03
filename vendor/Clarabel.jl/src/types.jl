@@ -1,4 +1,3 @@
-using TimerOutputs
 
 # -------------------------------------
 # default solver component  types 
@@ -165,9 +164,9 @@ DefaultEquilibration(args...) = DefaultEquilibration{DefaultFloat}(args...)
 
 mutable struct DefaultProblemData{T} <: AbstractProblemData{T}
 
-    P::AbstractMatrix{T}
+    P::SparseMatrixCSC{T,DefaultInt}
     q::Vector{T}
-    A::AbstractMatrix{T}
+    A::SparseMatrixCSC{T,DefaultInt}
     b::Vector{T}
     cones::Vector{SupportedCone}
     n::DefaultInt
@@ -184,7 +183,6 @@ mutable struct DefaultProblemData{T} <: AbstractProblemData{T}
     presolver::Option{Presolver{T}}
     dropped_zeroes::DefaultInt #number of eliminated structural zeros
 
-    chordal_info::Option{ChordalInfo{T}}
 
 end
 
@@ -242,9 +240,8 @@ function DefaultInfo{T}() where {T}
 
     #here we set the first set of fields to zero (it doesn't matter),
     #but the previous iterates to Inf to avoid weird edge cases 
-    prevvals = ntuple(x->floatmax(T), 6);
-    linsolver = LinearSolverInfo()
-    DefaultInfo{T}((ntuple(x->0, fieldcount(DefaultInfo)-6-2)...,prevvals...,UNSOLVED,linsolver)...)
+    z, big = zero(T), floatmax(T)
+    DefaultInfo{T}(z,z,z,UInt32(0),z,z,z,z,z,z,z,z,z, big,big,big,big,big,big, 0.0,UNSOLVED,LinearSolverInfo())
 
 end
 
@@ -314,63 +311,3 @@ DefaultSolution(args...) = DefaultSolution{DefaultFloat}(args...)
 # -------------------------------------
 # top level solver type
 # -------------------------------------
-
-"""
-	Solver{T <: AbstractFloat}()
-Initializes an empty Clarabel solver that can be filled with problem data using:
-
-    setup!(solver, P, q, A, b, cones, [settings]).
-
-"""
-mutable struct Solver{T <: AbstractFloat} <: AbstractSolver{T}
-
-    data::Option{AbstractProblemData{T}}
-    variables::Option{AbstractVariables{T}}
-    cones::Option{CompositeCone{T}}
-    residuals::Option{AbstractResiduals{T}}
-    kktsystem::Option{AbstractKKTSystem{T}}
-    info::Option{AbstractInfo{T}}
-    step_lhs::Option{AbstractVariables{T}}
-    step_rhs::Option{AbstractVariables{T}}
-    prev_vars::Option{AbstractVariables{T}}
-    solution::Option{AbstractSolution{T}}
-    settings::Settings{T}
-    timers::TimerOutput
-
-    # all inner constructors initalize most fields to nothing,
-    # initialize the timers and copy user settings as needed 
-
-    function Solver{T}(settings::Settings{T}) where {T}
-        settings = deepcopy(settings)
-        new{T}(ntuple(x->nothing, fieldcount(Solver)-2)...,settings,_timer_init())
-    end 
-
-    function Solver{T}() where {T}
-        settings = Settings{T}()
-        new{T}(ntuple(x->nothing, fieldcount(Solver)-2)...,settings,_timer_init())
-    end
-
-    function Solver{T}(d::Dict) where {T}
-        settings = Settings{T}(d)
-        new{T}(ntuple(x->nothing, fieldcount(Solver)-2)...,settings,_timer_init())
-    end
-
-end
-
-Solver(args...; kwargs...) = Solver{DefaultFloat}(args...; kwargs...)
-
-function _timer_init()
-    to = TimerOutput()
-    #setup the main timer sections here and
-    #zero them.   This ensures that the sections
-    #exists if we try to clear them later
-    @timeit to "setup!" begin (nothing) end
-    @timeit to "solve!" begin (nothing) end
-    reset_timer!(to["setup!"])
-    reset_timer!(to["solve!"])
-    to
-end 
-
-
-
-

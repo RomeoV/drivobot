@@ -1,155 +1,46 @@
-# -------------------------------------
-# utility constructor that includes
-# both object creation and setup
-#--------------------------------------
-function Solver(
-    P::AbstractMatrix{T},
-    q::Vector{T},
-    A::AbstractMatrix{T},
-    b::Vector{T},
-    cones::Vector{<:SupportedCone};
-    kwargs...
-) where{T <: AbstractFloat}
-    s = Solver{T}()
-    setup!(s,P,q,A,b,cones;kwargs...)
-    return s
-end
-
-function Solver(
-    P::AbstractMatrix{T},
-    q::Vector{T},
-    A::AbstractMatrix{T},
-    b::Vector{T},
-    cones::Vector{<:SupportedCone},
-    settings::Settings{T}
-) where{T <: AbstractFloat}
-    s = Solver{T}()
-    setup!(s,P,q,A,b,cones,settings)
-    return s
-end
-
-# -------------------------------------
-# setup!
-# -------------------------------------
-
-
 """
-	setup!(solver, P, q, A, b, cones, [settings])
+    Solver(P, q, A, b, cones, [settings]; kkt = DirectLDLKKTSolver{T,QDLDLDirectLDLSolver{T}})
 
-Populates a [`Solver`](@ref) with a cost function defined by `P` and `q`, and one or more conic constraints defined by `A`, `b` and a description of a conic constraint composed of cones whose types and dimensions are specified by `cones.`
-
-The solver will be configured to solve the following optimization problem:
-
-```
-min   1/2 x'Px + q'x
-s.t.  Ax + s = b, s ∈ K
-```
-
-All data matrices must be sparse.   The matrix `P` is assumed to be symmetric and positive semidefinite, and only the upper triangular part is used.
-
-The cone `K` is a composite cone.   To define the cone the user should provide a vector of cone specifications along
-with the appropriate dimensional information.   For example, to generate a cone in the nonnegative orthant followed by
-a second order cone, use:
-
-```
-cones = [Clarabel.NonnegativeConeT(dim_1),
-         Clarabel.SecondOrderConeT(dim_2)]
-```
-
-If the argument 'cones' is constructed incrementally, the should should initialize it as an empty array of the supertype for all allowable cones, e.g.
-
-```
-cones = Clarabel.SupportedCone[]
-push!(cones,Clarabel.NonnegativeConeT(dim_1))
-...
-```
-
-The optional argument `settings` can be used to pass custom solver settings:
-```julia
-settings = Clarabel.Settings(verbose = true)
-setup!(model, P, q, A, b, cones, settings)
-```
-
-To solve the problem, you must make a subsequent call to [`solve!`](@ref)
+Solves min ½x'Px + q'x s.t. Ax + s = b, s ∈ K with `solve!`. Every field is concrete, so that
+`juliac --trim` can compile it; `kkt` is the type of the KKT solver, built by
+`kkt(P, A, cones, m, n, settings)`.
 """
-function setup!(
-    s::Solver{T},
-    P::AbstractMatrix{T},
-    q::Vector{T},
-    A::AbstractMatrix{T},
-    b::Vector{T},
-    cones::Vector{<:SupportedCone},
+mutable struct Solver{T <: AbstractFloat, K <: AbstractKKTSolver{T}} <: AbstractSolver{T}
+    data::DefaultProblemData{T}
+    variables::DefaultVariables{T}
+    cones::CompositeCone{T}
+    residuals::DefaultResiduals{T}
+    kktsystem::DefaultKKTSystem{T,K}
+    info::DefaultInfo{T}
+    step_lhs::DefaultVariables{T}
+    step_rhs::DefaultVariables{T}
+    prev_vars::DefaultVariables{T}
+    solution::DefaultSolution{T}
     settings::Settings{T}
-) where{T <: AbstractFloat}
-    #this allows total override of settings during setup
-    s.settings = deepcopy(settings)
-    setup!(s,P,q,A,b,cones)
+    timers::Stopwatch
 end
 
-function setup!(
-    s::Solver{T},
-    P::AbstractMatrix{T},
-    q::Vector{T},
-    A::AbstractMatrix{T},
-    b::Vector{T},
-    cones::Vector{<:SupportedCone}; 
-    kwargs...
-) where{T <: AbstractFloat}
-
-    #this allows override of individual settings during setup
-    if !isempty(kwargs)
-        settings_populate!(s.settings, Dict(kwargs))
-    end
-
-    # protect against cones with overly specific type, e.g. 
-    # when all of the cones are NonnegativeConeT
-    cones = convert(Vector{SupportedCone},cones)
-
-    #sanity check problem dimensions
+function Solver(
+    P::SparseMatrixCSC{T,DefaultInt}, q::Vector{T}, A::SparseMatrixCSC{T,DefaultInt}, b::Vector{T},
+    cones::Vector{SupportedCone}, settings::Settings{T} = Settings{T}();
+    kkt::Type{K} = DirectLDLKKTSolver{T,QDLDLDirectLDLSolver{T}},
+) where {T <: AbstractFloat, K <: AbstractKKTSolver{T}}
     _check_dimensions(P,q,A,b,cones)
-
-    #make this first to create the timers
-    s.info    = DefaultInfo{T}()
-
-    @timeit s.timers "setup!" begin
-
-        # user facing results go here  
-        s.solution = DefaultSolution{T}(A.n,A.m)
-
-        # presolve / chordal decomposition if needed,
-        # then take an internal copy of the problem data
-        @timeit s.timers "presolve" begin
-            s.data = DefaultProblemData{T}(P,q,A,b,cones,s.settings)
-        end 
-
-        s.cones  = CompositeCone{T}(s.data.cones)
-        s.data.m == s.cones.numel || throw(DimensionMismatch())
-
-        s.variables = DefaultVariables{T}(s.data.n,s.data.m)
-        s.residuals = DefaultResiduals{T}(s.data.n,s.data.m)
-
-        #equilibrate problem data immediately on setup.
-        #this prevents multiple equlibrations if solve!
-        #is called more than once.
-        @timeit s.timers "equilibration" begin
-            data_equilibrate!(s.data,s.cones,s.settings)
-        end
-
-        @timeit s.timers "kkt init" begin
-            s.kktsystem = DefaultKKTSystem{T}(s.data,s.cones,s.settings)
-        end
-        s.info.linsolver = kkt_linear_solver_info(s.kktsystem);
-
-        # work variables for assembling step direction LHS/RHS
-        s.step_rhs  = DefaultVariables{T}(s.data.n,s.data.m)
-        s.step_lhs  = DefaultVariables{T}(s.data.n,s.data.m)
-
-        # a saved copy of the previous iterate
-        s.prev_vars = DefaultVariables{T}(s.data.n,s.data.m)
-
-    end
-
-    return s
+    timers = Stopwatch()
+    info = DefaultInfo{T}()
+    solution = DefaultSolution{T}(A.n,A.m)
+    # presolve, then take an internal copy of the problem data
+    data = DefaultProblemData{T}(P,q,A,b,cones,settings)
+    cones = CompositeCone{T}(data.cones)
+    data.m == cones.numel || throw(DimensionMismatch())
+    (n, m) = (data.n, data.m)
+    # equilibrate problem data immediately on setup, so that solve! can be called more than once
+    data_equilibrate!(data,cones,settings)
+    kktsystem = DefaultKKTSystem{T,K}(data,cones,settings)
+    info.linsolver = kkt_linear_solver_info(kktsystem)
+    return Solver{T,K}(data, DefaultVariables{T}(n,m), cones, DefaultResiduals{T}(n,m), kktsystem, info,
+                       DefaultVariables{T}(n,m), DefaultVariables{T}(n,m), DefaultVariables{T}(n,m),
+                       solution, settings, timers)
 end
 
 # sanity check problem dimensions passed by user
@@ -196,13 +87,6 @@ function solve!(
     α = zero(T)
     μ = typemax(T)
 
-    # solver release info, solver config
-    # problem dimensions, cone type etc
-    @notimeit begin
-        print_banner(s.settings.verbose)
-        info_print_configuration(s.info,s.settings,s.data,s.cones)
-        info_print_status_header(s.info,s.settings)
-    end
 
     info_reset!(s.info,s.timers)
 
@@ -241,7 +125,6 @@ function solve!(
                 s.info,s.data,s.variables,
                 s.residuals,s.settings,s.timers
             )
-            @notimeit info_print_status(s.info,s.settings)
             isdone = info_check_termination!(s.info,s.residuals,s.settings,iter)
 
             # check for termination due to slow progress and update strategy
@@ -360,7 +243,6 @@ function solve!(
     # to recapture the scalars and print one last line 
     if(α == zero(T))
         info_save_scalars(s.info, μ, α, σ, iter)
-        @notimeit info_print_status(s.info,s.settings)
     end 
 
     @timeit s.timers "post-process" begin
@@ -373,8 +255,6 @@ function solve!(
     info_finalize!(s.info,s.timers) 
     solution_finalize!(s.solution,s.info)
     
-
-    @notimeit info_print_footer(s.info,s.settings)
 
     return s.solution
 end
@@ -513,11 +393,6 @@ function _strategy_checkpoint_is_scaling_success(s::Solver{T}, is_scaling_succes
     end
 end
 
-# printing 
-
-function Base.show(io::IO, solver::Clarabel.Solver{T}) where {T}
-    println(io, "Clarabel model with Float precision: $(T)")
-end
 
 
 
@@ -531,4 +406,3 @@ end
 
 get_solution(s::Solver{T}) where {T} = s.solution
 get_info(s::Solver{T}) where {T} = s.info
-print_timers(s::Solver{T}) where {T} = display(s.timers)

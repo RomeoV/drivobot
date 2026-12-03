@@ -1,4 +1,3 @@
-import QDLDL
 struct QDLDLDirectLDLSolver{T} <: AbstractDirectLDLSolver{T}
 
     factors::QDLDL.QDLDLFactorisation{T, DefaultInt}
@@ -28,9 +27,7 @@ struct QDLDLDirectLDLSolver{T} <: AbstractDirectLDLSolver{T}
     end
 end
 
-ldlsolver_constructor(::Val{:qdldl}) = QDLDLDirectLDLSolver
-ldlsolver_matrix_shape(::Val{:qdldl}) = :triu
-ldlsolver_is_available(::Val{:qdldl}) = true
+ldlsolver_matrix_shape(::Type{<:QDLDLDirectLDLSolver}) = :triu
 
 function linear_solver_info(ldlsolver::QDLDLDirectLDLSolver{T}) where{T}
     name = :qdldl;

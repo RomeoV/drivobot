@@ -1,6 +1,6 @@
 # shift = W⁻¹Δs ∘ WΔz - σμe
 @inline function _combined_ds_shift_symmetric!(
-    K::Union{NonnegativeCone{T},SecondOrderCone{T},PSDTriangleCone{T}},
+    K::Union{NonnegativeCone{T},SecondOrderCone{T}},
     shift::AbstractVector{T},
     step_z::AbstractVector{T},
     step_s::AbstractVector{T},
@@ -37,7 +37,7 @@ end
 
 # out = Wᵀ(λ \ ds)
 @inline function _Δs_from_Δz_offset_symmetric!(
-    K::Union{NonnegativeCone{T},SecondOrderCone{T},PSDTriangleCone{T}},
+    K::Union{NonnegativeCone{T},SecondOrderCone{T}},
     out::AbstractVector{T},
     ds::AbstractVector{T},
     work::AbstractVector{T}

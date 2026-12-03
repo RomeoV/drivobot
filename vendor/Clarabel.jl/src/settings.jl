@@ -10,7 +10,6 @@ __Main Algorithm Settings__||
 ||
 max\\_iter                              | 200       | maximum number of iterations
 time\\_limit                            | Inf       | maximum run time (seconds)
-verbose                                 | true      | verbose printing
 max\\_step\\_fraction                   | 0.99      | maximum interior point step length
 ||
 __Full Accuracy Settings__||
@@ -41,9 +40,6 @@ min\\_switch\\_step\\_length            | 1e-1      | minimum step size allowed 
 min\\_terminate\\_step\\_length         | 1e-4      | minimum step size allowed for symmetric cones & asymmetric cones with Dual scaling
 ||
 __Linear Solver Settings__||
-max\\_threads                           | 0         | max threads for multithreaded solvers (choose 0 for automatic)
-direct\\_kkt\\_solver                   | true      | use a direct linear solver method (required true)
-direct\\_solve\\_method                 | :qdldl    | direct linear solver (e.g. :qdldl, :mkl, :panua, :ma57, :cholmod, :faer)
 static\\_regularization\\_enable        | true      | enable KKT static regularization
 static\\_regularization\\_eps           | 1e-8      | KKT static regularization parameter
 static\\_regularization\\_proportional  | eps(T)^2  | additional regularization parameter w.r.t. the maximum abs diagonal term
@@ -58,20 +54,12 @@ iterative\\_refinement\\_stop\\_ratio   | 5.0       | iterative refinement stall
 ||
 __Preprocessing Settings__||
 presolve\\_enable                         | true      | enable presolve constraint reduction
-|| 
-__Chordal Decomposition Settings__||
-chordal\\_decomposition\\_enable            | true            | enable chordal decomposition
-chordal\\_decomposition\\_merge_method      | :clique_graph   | chordal decomposition merge method (:clique\\_graph, :parent\\_child or :none)
-chordal\\_decomposition\\_compact           | true            | assemble decomposed system in "compact" form
-chordal\\_decomposition\\_complete_dual     | false           | complete PSD dual variables after decomposition
-pardiso\\_iparm                             | [realmin(Int32); 64] | pardiso iparm settings (realmin(Int32) entries are ignored)
 
 """
 Base.@kwdef mutable struct Settings{T <: AbstractFloat}
 
     max_iter::UInt32    	= 200
     time_limit::Float64     = Inf
-    verbose::Bool           = true
     max_step_fraction::T    = 0.99
 
     # full accuracy solution tolerances
@@ -105,13 +93,6 @@ Base.@kwdef mutable struct Settings{T <: AbstractFloat}
     min_switch_step_length::T           = 1e-1   
     min_terminate_step_length::T        = 1e-4    
 
-    #maximum solver threads for multithreaded KKT solvers 
-    #choosing 0 lets the solver choose for itself
-    max_threads::UInt32    	            = 0
-
-    #the direct linear solver package to use
-    direct_kkt_solver::Bool             = true   #indirect not yet supported
-    direct_solve_method::Symbol         = :auto
 
     #static regularization parameters
     static_regularization_enable::Bool    = true
@@ -135,92 +116,6 @@ Base.@kwdef mutable struct Settings{T <: AbstractFloat}
     presolve_enable::Bool               = true
     input_sparse_dropzeros::Bool        = false
 
-    #chordal decomposition
-    chordal_decomposition_enable::Bool  = true
-    chordal_decomposition_merge_method::Symbol = :clique_graph
-    chordal_decomposition_compact::Bool = true
-    chordal_decomposition_complete_dual::Bool = true
-
-    #pardiso iparm settings 
-    pardiso_iparm::MVector{64, Int32} = @MArray fill(typemin(Int32),64)
-    pardiso_verbose::Bool = false
-
 end
 
-Settings(args...) = Settings{DefaultFloat}(args...)
-
-function Settings{T}(d::Dict) where{T}
-
-	settings = Settings{T}()
-	settings_populate!(settings,d)
-    return settings
-end
-
-
-function settings_populate!(settings::Settings, d::Dict)
-    
-    for (key, val) in d
-        setfield!(settings, Symbol(key), val)
-    end
-    return nothing
-end
-
-
-function Base.show(io::IO, settings::Clarabel.Settings{T}) where {T}
-
-    s = get_precision_string(T)
-    println(io, "Clarabel settings with Float precision: $s\n")
-
-	names   = fieldnames(Clarabel.Settings)
-	values  = String[]
-	types   = String[]
-    for name in names
-        v = getfield(settings,name)
-		type = String(Symbol(typeof(v)))
-        if name == :pardiso_iparm
-            type = split(type,".")[end]  #drops "StaticArraysCore"
-            push!(types, type)
-            push!(values, "iparm array [...]")
-        else 
-            push!(types, type)
-            push!(values,type == BigFloat ? @sprintf("%g",v) : string(v))
-        end
-    end
-    names = collect(String.(names))
-    types = String.(Symbol.(types))
-
-    table = [names types values]
-    titles = ["Setting","DataType","Value"]
-
-    # pad out each column of the table to a common length 
-    dividers = String[]
-    for i in eachindex(titles)
-        len = max(8,maximum(length.(table[:,i])))
-        table[:,i] .= rpad.(table[:,i],len+1)
-        titles[i]  = rpad(titles[i],len+1)
-        push!(dividers,repeat("=",len+2))
-    end
-
-    # print the header ...
-    @printf(io, " ")
-    for str in titles
-        @printf(io, " %s ", str)
-    end 
-    println(io)
-    # and the divider ...
-    @printf(io, " ")
-    for str in dividers
-        @printf(io, "%s ", str)  
-    end 
-    println(io)
-    # and the settings 
-    for row in axes(table,1)
-        @printf(io, " ")
-        for col in axes(table,2)
-            @printf(io, " %s ", table[row,col])
-        end
-        println(io)
-    end
-    println(io)
-
-end
+Settings(args...; kw...) = Settings{DefaultFloat}(args...; kw...)

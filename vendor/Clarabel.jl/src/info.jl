@@ -4,7 +4,7 @@ function info_update!(
     variables::DefaultVariables{T},
     residuals::DefaultResiduals{T},
     settings::Settings{T},
-    timers::TimerOutput
+    timers::Stopwatch
 ) where {T}
 
     #optimality termination check should be computed w.r.t
@@ -171,15 +171,14 @@ end
 
 function info_reset!(
     info::DefaultInfo{T},
-    timers::TimerOutput
+    timers::Stopwatch
 ) where {T}
 
     info.status     = UNSOLVED
     info.iterations = 0
     info.solve_time = 0
 
-    #reset the solve! timer, but keep the setup!
-    reset_timer!(timers["solve!"])
+    timers.start = time_ns()
 
     return nothing
 end
@@ -187,10 +186,9 @@ end
 
 function info_get_solve_time!(
     info::DefaultInfo{T},
-    timers::TimerOutput
+    timers::Stopwatch
 ) where {T}
-    #TimerOutputs reports in nanoseconds
-    info.solve_time = TimerOutputs.tottime(timers)*1e-9
+    info.solve_time = (time_ns() - timers.start)*1e-9
     return nothing
 end
 
@@ -215,7 +213,7 @@ end
 
 function info_finalize!(
     info::DefaultInfo{T},
-    timers::TimerOutput
+    timers::Stopwatch
 ) where {T}
 
     # final check of timers

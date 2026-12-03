@@ -1,9 +1,7 @@
-using SparseArrays, StaticArrays
-
 abstract type SparseExpansionMap end 
 
-pdim(maps::Vector{SparseExpansionMap}) = sum(pdim, maps; init = 0)
-nnz_vec(maps::Vector{SparseExpansionMap}) = sum(nnz_vec, maps; init = 0)
+pdim(maps::Vector{<:SparseExpansionMap}) = sum(pdim, maps; init = 0)
+nnz_vec(maps::Vector{<:SparseExpansionMap}) = sum(nnz_vec, maps; init = 0)
 
 struct SOCExpansionMap <: SparseExpansionMap
     u::Vector{DefaultInt}        #off diag dense columns u
@@ -78,101 +76,12 @@ function _csc_update_sparsecone(
 
 end
 
-struct GenPowExpansionMap <: SparseExpansionMap
-    
-    p::Vector{DefaultInt}        #off diag dense columns p
-    q::Vector{DefaultInt}        #off diag dense columns q
-    r::Vector{DefaultInt}        #off diag dense columns r
-    D::MVector{3, DefaultInt}    #diag D
-
-    function GenPowExpansionMap(cone::GenPowerCone)
-        p = zeros(DefaultInt,numel(cone))
-        q = zeros(DefaultInt,dim1(cone))
-        r = zeros(DefaultInt,dim2(cone))
-        D = MVector(0,0,0)
-        new(p,q,r,D)
-    end
-end
-pdim(::GenPowExpansionMap) = 3
-nnz_vec(map::GenPowExpansionMap) = length(map.p) + length(map.q) + length(map.r)
-Dsigns(::GenPowExpansionMap) = (-1,-1,+1)
-expansion_map(cone::GenPowerCone) = GenPowExpansionMap(cone)
-
-function _csc_colcount_sparsecone(
-    cone::GenPowerCone,
-    map::GenPowExpansionMap,
-    K::SparseMatrixCSC,row::DefaultInt,col::DefaultInt,shape::Symbol
-)
-
-    nvars   = numel(cone)
-    dim1 = Clarabel.dim1(cone)
-    dim2 = Clarabel.dim2(cone)
-
-    if shape == :triu
-        _csc_colcount_colvec(K,dim1, row,        col)    #q column
-        _csc_colcount_colvec(K,dim2, row + dim1, col+1)  #r column
-        _csc_colcount_colvec(K,nvars,row,        col+2)  #p column
-    else #:tril
-        _csc_colcount_rowvec(K,dim1, col,   row)         #q row
-        _csc_colcount_rowvec(K,dim2, col+1, row + dim1)  #r row
-        _csc_colcount_rowvec(K,nvars,col+2, row)         #p row
-    end
-    _csc_colcount_diag(K,col,pdim(map))
-    
-end
-
-function _csc_fill_sparsecone(
-    cone::GenPowerCone{T},
-    map::GenPowExpansionMap,
-    K::SparseMatrixCSC{T},
-    row::DefaultInt,col::DefaultInt,shape::Symbol
-) where{T}
-
-    dim1  = Clarabel.dim1(cone)
-
-    if shape == :triu
-        _csc_fill_colvec(K, map.q, row,        col)   #q
-        _csc_fill_colvec(K, map.r, row + dim1, col+1) #r 
-        _csc_fill_colvec(K, map.p, row,        col+2) #p 
-    else #:tril
-        _csc_fill_rowvec(K, map.q, col,   row)        #q
-        _csc_fill_rowvec(K, map.r, col+1, row + dim1) #r
-        _csc_fill_rowvec(K, map.p, col+2, row)        #p
-    end
-    _csc_fill_diag(K,map.D,col,pdim(map))
-
-end 
-
-function _csc_update_sparsecone(
-    cone::GenPowerCone{T},
-    map::GenPowExpansionMap, 
-    updateFcn, 
-    scaleFcn
-) where {T}
-    
-    data  = cone.data
-    sqrtμ = sqrt(data.μ)
-
-    #off diagonal columns (or rows), distribute √μ to off-diagonal terms
-    updateFcn(map.q,data.q)
-    updateFcn(map.r,data.r)
-    updateFcn(map.p,data.p)
-    scaleFcn(map.q,-sqrtμ)
-    scaleFcn(map.r,-sqrtμ)
-    scaleFcn(map.p,-sqrtμ)
-
-    #normalize diagonal terms to 1/-1 in the extended rows/cols
-    updateFcn(map.D,[-one(T),-one(T),one(T)])
-    
-end
-
-
 struct LDLDataMap
 
     P::Vector{DefaultInt}
     A::Vector{DefaultInt}
     Hsblocks::Vector{DefaultInt}                 #indices of the lower RHS blocks (by cone)
-    sparse_maps::Vector{SparseExpansionMap}      #sparse cone expansion terms
+    sparse_maps::Vector{SOCExpansionMap}         #sparse cone expansion terms
 
     #all of above terms should be disjoint and their union
     #should cover all of the user data in the KKT matrix.  Now
@@ -198,7 +107,7 @@ struct LDLDataMap
 
         #now do the sparse cone expansion pieces
         nsparse = count(cone->(@conedispatch is_sparse_expandable(cone)),cones)
-        sparse_maps = sizehint!(SparseExpansionMap[],nsparse)
+        sparse_maps = sizehint!(SOCExpansionMap[],nsparse)
 
         for cone in cones
             if @conedispatch is_sparse_expandable(cone) 

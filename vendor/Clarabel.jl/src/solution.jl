@@ -26,13 +26,7 @@ function solution_post_process!(
 	# to the internal problem as we solved it 
 	variables_unscale!(variables,data,is_infeasible)
 
-	# unwind the chordal decomp and presolve, in the 
-	# reverse of the order in which they were applied
-	if !isnothing(data.chordal_info)
-		variables = decomp_reverse!(
-			data.chordal_info, variables, data.cones, settings)
-	end
-
+	# unwind the presolve
 	if !isnothing(data.presolver) 
 		reverse_presolve!(data.presolver, solution, variables)
 	else
@@ -54,17 +48,3 @@ function solution_finalize!(
 
 end
 
-
-function Base.show(io::IO, solution::DefaultSolution)
-	print(io,">>> Clarabel - Results\nStatus: ")
-	if solution.status == SOLVED
-		status_color = :green
-	else
-		status_color = :red
-	end
-	printstyled(io,"$(string(solution.status))\n", color = status_color)
-	println(io,"Iterations: $(solution.iterations)")
-    println(io,"Objective: $(@sprintf("%#.4g", solution.obj_val))")
-    println(io,"Solve time: ",TimerOutputs.prettytime(solution.solve_time*1e9))
-
-end

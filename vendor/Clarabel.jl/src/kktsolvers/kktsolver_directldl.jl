@@ -2,7 +2,7 @@
 # KKTSolver using direct LDL factorisation
 # -------------------------------------
 
-mutable struct DirectLDLKKTSolver{T} <: AbstractKKTSolver{T}
+mutable struct DirectLDLKKTSolver{T, L <: AbstractDirectLDLSolver{T}} <: AbstractKKTSolver{T}
 
     # problem dimensions
     m::DefaultInt; n::DefaultInt; p::DefaultInt
@@ -37,23 +37,21 @@ mutable struct DirectLDLKKTSolver{T} <: AbstractKKTSolver{T}
     settings::Settings{T}
 
     #the direct linear LDL solver
-    ldlsolver::AbstractDirectLDLSolver{T}
+    ldlsolver::L
 
     #the diagonal regularizer currently applied
     diagonal_regularizer::T
 
 
-    function DirectLDLKKTSolver{T}(
+    function DirectLDLKKTSolver{T,L}(
         P::SparseMatrixCSC{T},
         A::SparseMatrixCSC{T},
         cones::CompositeCone{T},
         m::DefaultInt,n::DefaultInt,
         settings::Settings{T}
-    ) where {T}
+    ) where {T,L}
 
-        # get a constructor for the LDL solver we should use,
-        # and also the matrix shape it requires
-        (kktshape, ldlsolverT) = get_ldlsolver_config(settings)
+        kktshape = ldlsolver_matrix_shape(L)
 
         #construct a KKT matrix of the right shape
         KKT, map = _assemble_kkt_matrix(P,A,cones,kktshape)
@@ -83,9 +81,9 @@ mutable struct DirectLDLKKTSolver{T} <: AbstractKKTSolver{T}
         KKTsym = Symmetric(KKT,uplo)
 
         #the LDL linear solver engine
-        ldlsolver = ldlsolverT{T}(KKT,Dsigns,settings)
+        ldlsolver = L(KKT,Dsigns,settings)
 
-        return new(m,n,p,x,b,
+        return new{T,L}(m,n,p,x,b,
                    work_e,work_dx,map,Dsigns,Hsblocks,
                    KKT,KKTsym,settings,ldlsolver,
                    diagonal_regularizer)
@@ -93,20 +91,6 @@ mutable struct DirectLDLKKTSolver{T} <: AbstractKKTSolver{T}
 
 end
 
-DirectLDLKKTSolver(args...) = DirectLDLKKTSolver{DefaultFloat}(args...)
-
-function get_ldlsolver_config(settings::Settings)
-
-    token = settings.direct_solve_method
-    
-    #which LDL solver should I use?
-    ldlsolverT = ldlsolver_constructor(token)
-
-    #does it want a :triu or :tril KKT matrix?
-    kktshape = ldlsolver_matrix_shape(token)
-
-    (kktshape,ldlsolverT)
-end 
 
 
 function _fill_Dsigns!(Dsigns,m,n,map)
