@@ -54,8 +54,8 @@ jobs:
           s=0; for p in $a $b $c $u; do wait $p || s=1; done
           # then Firefox, so the two engines don't share the runner's cores (timings stay meaningful)
           E2E_BROWSER=firefox node web/e2e.mjs site e2e-firefox.png > e2e-firefox.log 2>&1 & d=$!
-          # and the deployed site in Firefox (report only: it is the previous deploy)
-          E2E_BROWSER=firefox node web/e2e.mjs https://romeov.github.io/drivobot/ e2e-firefox-live.png > e2e-firefox-live.log 2>&1 & e=$!
+          # and the deployed site in Firefox (report only: it is the previous deploy; capped, never holds up the build)
+          E2E_BROWSER=firefox timeout 90 node web/e2e.mjs https://romeov.github.io/drivobot/ e2e-firefox-live.png > e2e-firefox-live.log 2>&1 & e=$!
           wait $d || s=1; wait $e || echo "Firefox on the live site: FAILED (report only)"
           for f in e2e-worker.log e2e-inline.log e2e-flaky.log e2e-upgrade.log e2e-firefox.log e2e-firefox-live.log; do echo "== $f"; cat $f; done
           exit $s

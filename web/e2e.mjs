@@ -41,7 +41,7 @@ const t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1);
 let ok = false;
 try {
   await page.goto(url);
-  await page.waitForFunction(() => /Running|exited|Error|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 300_000 });
+  await page.waitForFunction(() => /Running|exited|Error|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 60_000 });
   console.log(`[${secs()} s] ${await status()}`);
   if (!/Running/.test(await status())) throw new Error("app did not start");
 
@@ -89,29 +89,32 @@ try {
     .catch(() => { ok = false; console.log("the app's frame report never arrived"); });
   console.log(`[${secs()} s] ${await status()}`);
 
-  // A closed loop becomes a racetrack; its racing line is planned live, one SCP step per frame.
-  const loop = (i) => [0.5 + 0.32 * Math.cos(2 * Math.PI * i / 60), 0.58 + 0.28 * Math.sin(2 * Math.PI * i / 60) + 0.05 * Math.cos(6 * Math.PI * i / 60)];
-  await page.mouse.move(...at(loop(0))); await page.mouse.down();
-  for (let i = 1; i <= 60; i++) { await page.mouse.move(...at(loop(i))); await page.waitForTimeout(30); }
-  await page.mouse.up();
-  const t2 = Date.now();
-  const planned = await page.waitForFunction(() => /converged/.test(document.getElementById("status").textContent), null, { timeout: 240_000 })
-    .then(() => true, () => false);
-  ok &&= planned;
-  console.log(`[${secs()} s] racing line ${planned ? "converged" : "did NOT converge"} after ${((Date.now() - t2) / 1000).toFixed(1)} s: ${(await status()).split("\n").pop()}`);
-  await page.screenshot({ path: shot.replace(/\.png$/, "-raceline.png") });
+  // A closed loop becomes a racetrack; its racing line is planned live, and a slider replans it.
+  // Timeouts are ~10× what CI takes (converged in 2-5 s, replanned in < 1.5 s). A page without
+  // the planner (an older deploy) says so in its status: skip, instead of waiting for a timeout.
+  if (!/closed loop/.test(await status())) console.log(`[${secs()} s] no racing-line planner on this page: skipped`);
+  else {
+    const loop = (i) => [0.5 + 0.32 * Math.cos(2 * Math.PI * i / 60), 0.58 + 0.28 * Math.sin(2 * Math.PI * i / 60) + 0.05 * Math.cos(6 * Math.PI * i / 60)];
+    await page.mouse.move(...at(loop(0))); await page.mouse.down();
+    for (let i = 1; i <= 60; i++) { await page.mouse.move(...at(loop(i))); await page.waitForTimeout(30); }
+    await page.mouse.up();
+    const t2 = Date.now();
+    const planned = await page.waitForFunction(() => /converged/.test(document.getElementById("status").textContent), null, { timeout: 60_000 })
+      .then(() => true, () => false);
+    ok &&= planned;
+    console.log(`[${secs()} s] racing line ${planned ? "converged" : "did NOT converge"} after ${((Date.now() - t2) / 1000).toFixed(1)} s: ${(await status()).split("\n").pop()}`);
+    await page.screenshot({ path: shot.replace(/\.png$/, "-raceline.png") });
 
-  // A slider replans live: less grip, a slower lap.
-  const lap = async () => +/Racing line: ([\d.]+) s lap/.exec(await status())[1];
-  const lap0 = await lap();
-  await page.locator("#grip").fill("5");
-  const replanned = planned && await page.waitForFunction((t) => {
-    const m = /Racing line: ([\d.]+) s lap.*converged/.exec(document.getElementById("status").textContent);
-    return m && +m[1] > t + 0.5;
-  }, lap0, { timeout: 120_000 }).then(() => true, () => false);
-  ok &&= replanned;
-  console.log(`[${secs()} s] grip 5 m/s²: ${replanned ? "replanned" : "NOT replanned"}, lap ${lap0} s → ${await lap().catch(() => "?")} s: ${(await status()).split("\n").pop()}`);
-  await page.screenshot({ path: shot.replace(/\.png$/, "-replanned.png") });
+    const lap = async () => +(/Racing line: ([\d.]+) s lap/.exec(await status())?.[1] ?? NaN);
+    const lap0 = await lap();
+    const replanned = planned && await page.locator("#grip").fill("5").then(() => page.waitForFunction((t) => {
+      const m = /Racing line: ([\d.]+) s lap.*converged/.exec(document.getElementById("status").textContent);
+      return m && +m[1] > t + 0.5;
+    }, lap0, { timeout: 30_000 })).then(() => true, () => false);
+    ok &&= replanned;
+    console.log(`[${secs()} s] grip 5 m/s²: ${replanned ? "replanned" : "NOT replanned"}, lap ${lap0} s → ${await lap()} s: ${(await status()).split("\n").pop()}`);
+    await page.screenshot({ path: shot.replace(/\.png$/, "-replanned.png") });
+  }
 
   // Repeat visit: once the service worker has the whole image, the page must start offline.
   const cached = () => page.evaluate(async () =>   // (in worker mode the page itself never requests the image)
@@ -122,7 +125,7 @@ try {
     await page.context().setOffline(true);
     const t1 = Date.now(); fetched = 0;
     await page.reload();
-    await page.waitForFunction(() => /Running|exited|Error|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 300_000 });
+    await page.waitForFunction(() => /Running|exited|Error|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 60_000 });
     const again = /Running/.test(await status());
     ok &&= again;
     console.log(`[${secs()} s] offline reload: ${again ? "running" : "FAILED"} after ${((Date.now() - t1) / 1000).toFixed(1)} s, image bytes from the network: ${fetched}`);
