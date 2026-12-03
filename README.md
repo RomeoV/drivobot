@@ -15,6 +15,9 @@ and reads touch input from evdev.
   same PNG. The page reads it lazily with HTTP Range requests.
 - `web/e2e.mjs`: CI browser test: serves the site, opens it as a phone in Chromium, checks a
   stroke gets painted, and logs startup time and frame rate.
+- `web/sw.js`: service worker caching everything: the page and unkernel's files (pre-cached), and
+  the content-addressed disk image, downloaded whole after the app's first frame (Range requests
+  are then sliced from it). After one full visit the page starts offline.
 - `web/`: the page; `main.js` boots unkernel, mounts the image, runs the app, and bridges
   the canvas to the framebuffer and touch input.
 - `vendor/Luxor.jl`: Luxor 4.6.0 patched for `--trim`: fixes a typo (`Cairo.stroke_preserve_transformed`

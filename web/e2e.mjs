@@ -19,8 +19,8 @@ const url = `http://localhost:${server.address().port}/${query}`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ ...devices["Pixel 7"] });
-let fetched = 0;
-page.on("response", async (r) => { if (r.url().endsWith(".img")) fetched += +(r.headers()["content-length"] ?? 0); });
+let fetched = 0;   // disk image bytes from the network: the page's own requests, or the service worker's
+page.context().on("response", (r) => { if (r.url().endsWith(".img") && !r.fromServiceWorker()) fetched += +(r.headers()["content-length"] ?? 0); });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
 const status = () => page.textContent("#status");
 const t0 = Date.now(), secs = () => ((Date.now() - t0) / 1000).toFixed(1);
@@ -67,6 +67,22 @@ try {
   await page.waitForFunction(() => /Julia: \d+ ms/.test(document.getElementById("status").textContent), null, { timeout: 10_000 })
     .catch(() => { ok = false; console.log("the app's frame report never arrived"); });
   console.log(`[${secs()} s] ${await status()}`);
+
+  // Repeat visit: once the service worker has the whole image, the page must start offline.
+  const cached = () => page.evaluate(async () =>   // (in worker mode the page itself never requests the image)
+    (await (await caches.open("drivobot-v1")).keys()).some((k) => /jlpaint-[0-9a-f]+\.img$/.test(k.url)));
+  for (let i = 0; i < 120 && !(await cached()); i++) await page.waitForTimeout(500);
+  if (!(await cached())) { ok = false; console.log("the service worker did not cache the image"); }
+  else {
+    await page.context().setOffline(true);
+    const t1 = Date.now(); fetched = 0;
+    await page.reload();
+    await page.waitForFunction(() => /Running|exited|Error|Unsupported/.test(document.getElementById("status").textContent), null, { timeout: 300_000 });
+    const again = /Running/.test(await status());
+    ok &&= again;
+    console.log(`[${secs()} s] offline reload: ${again ? "running" : "FAILED"} after ${((Date.now() - t1) / 1000).toFixed(1)} s, image bytes from the network: ${fetched}`);
+    await page.context().setOffline(false);
+  }
 } catch (e) {
   console.log(`[${secs()} s] ${e.message}; status: ${await status().catch(() => "?")}`);
 } finally {

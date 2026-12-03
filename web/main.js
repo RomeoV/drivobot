@@ -2,7 +2,10 @@
 // glibc, read lazily over HTTP Range requests), runs the Julia app on it, and bridges the
 // guest's /dev/fb0 and evdev to the canvas. The kernel runs in a Web Worker (`?worker=0`: on
 // this thread), so the guest and the page's drawing don't take turns.
-import { checkSupport, createKernel, BTN_LEFT } from "./unkernel/web.mjs";
+import { checkSupport, createKernel, BTN_LEFT } from "./unkernel/web.mjs";   // web/build.sh versions this path
+
+// Cache everything we can (sw.js): after one full visit the page loads without the network.
+navigator.serviceWorker?.register("sw.js").catch((e) => console.warn("no service worker:", e));
 
 const status = document.getElementById("status");
 const canvas = document.getElementById("screen");
@@ -22,13 +25,14 @@ const size = { width: Math.floor(r.width / 8) * 8, height: Math.floor(r.height /
 canvas.width = size.width; canvas.height = size.height;
 
 log("Booting Linux…");
+const vm_image = new URL("jlpaint.img", location.href).href;
 const worker = new URLSearchParams(location.search).get("worker") !== "0";
 const vm = await createKernel({
   worker,
   display: size,
   memoryMiB: 512,
   // web/build.sh renames the image to jlpaint-<content hash>.img, so caches never mix two builds.
-  disks: [{ kind: "http", url: new URL("jlpaint.img", location.href).href, readOnly: true }],  // /dev/wda, label jlpaint
+  disks: [{ kind: "http", url: vm_image, readOnly: true }],  // /dev/wda, label jlpaint
   onProgress: (p) => log(`Booting Linux… (${p.stage}, ${secs()} s)`),
 });
 let consoleTail = "";   // the kernel console's last line, shown while starting
@@ -67,7 +71,7 @@ const img = new ImageData(size.width, size.height);
     const f = await vm.readFrame(img.data);
     if (!f) continue;
     ctx.putImageData(f.data === img.data ? img : new ImageData(f.data, f.width, f.height), 0, 0);
-    frames++;
+    if (!frames++) navigator.serviceWorker?.ready.then((r) => r.active?.postMessage({ cacheImage: vm_image }));
   }
 })().catch(fail);
 
