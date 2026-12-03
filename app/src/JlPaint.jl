@@ -1,10 +1,11 @@
 """
-A tiny paint app: Cairo draws into a buffer that is written to `/dev/fb0`;
-touch/mouse comes from evdev. Tap or drag to paint, tap the red bar to clear.
+A tiny paint app: Cairo (strokes) and Luxor (the UI layer) draw into a buffer that is
+written to `/dev/fb0`; touch/mouse comes from evdev. Tap or drag to paint, tap the red bar to clear.
 `jlpaint --png out.png` renders a scripted stroke to a PNG instead (no framebuffer needed).
 """
 module JlPaint
 using Cairo
+import Luxor as L
 
 # --- Linux plumbing: raw syscalls only (same constants on x86_64 and aarch64) ---
 const O_RDWR, O_NONBLOCK = Cint(2), Cint(0o4000)
@@ -59,17 +60,21 @@ function poll!(p::Pointer, fds::Vector{Cint}, w::Int, h::Int)
     end
 end
 
-# --- The app, all Cairo ---
+# --- The app: strokes with Cairo, the UI layer with Luxor ---
 mutable struct App
     w::Int; h::Int
     frame::Matrix{UInt32}; fctx::CairoContext   # what is shown; layout matches the framebuffer
     canvas::CairoSurface; cctx::CairoContext    # the persistent painting
+    lux::L.Drawing                              # Luxor's current drawing, drawing into fctx
     last::Union{Nothing,Tuple{Float64,Float64}}
 end
 function App(w::Int, h::Int)
     frame = zeros(UInt32, w, h)  # column-major (w, h) == row-major rows of w pixels
     canvas = CairoARGBSurface(w, h)
-    App(w, h, frame, CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false)), canvas, CairoContext(canvas), nothing)
+    fctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
+    lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
+    lux.surface, lux.cr = fctx.surface, fctx
+    App(w, h, frame, fctx, canvas, CairoContext(canvas), lux, nothing)
 end
 
 bar(a::App) = max(a.h ÷ 10, 40)
@@ -98,11 +103,16 @@ function draw(a::App, p::Pointer, t::Float64)
     c = a.fctx
     set_source_rgb(c, 0.07, 0.07, 0.1); paint(c)
     set_source_surface(c, a.canvas, 0, 0); paint(c)
-    set_source_rgb(c, 0.75, 0.19, 0.19); rectangle(c, 0, 0, a.w, bar(a)); fill(c)
-    set_source_rgb(c, 1, 1, 1)                                     # bouncing ball: proves it's live
-    arc(c, 20 + (0.5 + 0.5sin(t)) * (a.w - 40), bar(a) / 2, 12, 0, 2pi); fill(c)
-    set_source_rgba(c, 1, 1, 1, p.down ? 0.9 : 0.4)                 # cursor ring
-    set_line_width(c, 2); arc(c, p.x, p.y, 10, 0, 2pi); stroke(c)
+    b = bar(a)
+    L.sethue(0.75, 0.19, 0.19)                                     # the "clear" bar, rounded
+    L.box(L.Point(a.w / 2, b / 2), a.w - 8, b - 8, [12.0, 12.0, 12.0, 12.0]; action = :fill)
+    L.gsave()                                                      # spinning star: proves it's live
+    L.translate(24 + (0.5 + 0.5sin(t)) * (a.w - 48), b / 2); L.rotate(2t)
+    L.sethue(1, 1, 1); L.star(L.Point(0, 0), 14, 5, 0.45, 0; action = :fill)
+    L.grestore()
+    L.gsave(); L.translate(a.w - 100, a.h - 70); L.scale(0.28); L.julialogo(bodycolor = L.Colors.RGB(0.9, 0.9, 0.9)); L.grestore()
+    L.sethue(1, 1, 1); L.setopacity(p.down ? 0.9 : 0.4)            # cursor ring
+    L.setline(2); L.circle(L.Point(p.x, p.y), 10; action = :stroke); L.setopacity(1)
     ccall((:cairo_surface_flush, Cairo.libcairo), Cvoid, (Ptr{Cvoid},), a.fctx.surface.ptr)  # pixels are in a.frame now
 end
 

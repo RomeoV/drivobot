@@ -5,7 +5,8 @@ in a static web page: [unkernel](https://github.com/pithings/unkernel) boots a r
 kernel compiled to WebAssembly in the browser, and the app draws with Cairo into `/dev/fb0`
 and reads touch input from evdev.
 
-- `app/`: `JlPaint`, the app (Cairo.jl). Tap or drag to paint, tap the red bar to clear.
+- `app/`: `JlPaint`, the app: strokes with Cairo.jl, the UI layer (rounded bar, spinning star,
+  Julia logo, cursor) with Luxor drawing into the same Cairo context. Tap or drag to paint, tap the red bar to clear.
   `jlpaint --png out.png` renders a scripted stroke instead, without a framebuffer.
 - `tools/jet.jl`: JET checks: package errors, and runtime dispatch reachable from `@main`
   (what `--trim` rejects).
@@ -16,6 +17,10 @@ and reads touch input from evdev.
   stroke gets painted, and logs startup time and frame rate.
 - `web/`: the page; `main.js` boots unkernel, mounts the image, runs the app, and bridges
   the canvas to the framebuffer and touch input.
+- `vendor/Luxor.jl`: Luxor 4.6.0 patched for `--trim`: fixes a typo (`Cairo.stroke_preserve_transformed`
+  -> `stroke_transformed_preserve`, which threw with stroke scaling on), asserts the `ptr` type in the
+  current-drawing check, `grestore` checks for an empty color stack instead of printing the caught
+  exception, and `julialogo` uses `PathElement` vectors (built with `collect`) and `foreach`.
 - `vendor/LazyJLLWrappers.jl`: LazyJLLWrappers 1.2.7 patched for `--trim`: lazy library
   paths are a `const` `ArtifactLibPath <: Libdl.LazyLibraryCallback` (the pattern of
   `SuiteSparseLibPath` in SparseArrays 1.14, accepted by JuliaC since 7255a7f) instead of an
