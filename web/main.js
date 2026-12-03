@@ -4,8 +4,15 @@
 // this thread), so the guest and the page's drawing don't take turns.
 import { checkSupport, createKernel, BTN_LEFT } from "./unkernel/web.mjs";   // web/build.sh versions this path
 
-// Cache everything we can (sw.js): after one full visit the page loads without the network.
-navigator.serviceWorker?.register("sw.js").catch((e) => console.warn("no service worker:", e));
+// Cache everything we can (sw.js): after one full visit the page loads without the network. The
+// service worker also retries the disk's Range requests, so boot only once it controls the page
+// (on a first visit that takes a moment; give up waiting after 5 s).
+await (async () => {
+  const sw = navigator.serviceWorker;
+  if (!sw) return;
+  await sw.register("sw.js").catch((e) => console.warn("no service worker:", e));
+  if (!sw.controller) await Promise.race([new Promise((r) => sw.addEventListener("controllerchange", r, { once: true })), new Promise((r) => setTimeout(r, 5000))]);
+})();
 
 const status = document.getElementById("status");
 const canvas = document.getElementById("screen");
@@ -43,7 +50,9 @@ const run = [
   "mkdir -p /mnt/jl /lib",
   "mount -o ro LABEL=jlpaint /mnt/jl",
   "ln -sf /mnt/jl/glibc/ld-linux-aarch64.so.1 /lib/",   // the binary's ELF interpreter path
-  "LC_ALL=C.UTF-8 LD_LIBRARY_PATH=/mnt/jl/glibc exec /mnt/jl/bin/jlpaint",
+  // stderr to a file, printed after the app exits: Julia's stderr on a pipe is buffered by libuv and
+  // lost in a crash. Kernel I/O errors (a failed disk read) are printed too.
+  "LC_ALL=C.UTF-8 LD_LIBRARY_PATH=/mnt/jl/glibc /mnt/jl/bin/jlpaint 2>/tmp/jlpaint.err; s=$?; cat /tmp/jlpaint.err >&2; dmesg | grep -iE 'I/O error|EXT4-fs error|wda' | tail -5 >&2; exit $s",
 ].join(" && ");
 const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catch((e) => { fail(e); throw e; });
 

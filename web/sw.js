@@ -46,7 +46,7 @@ async function image(req) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(req.url);
   const range = /bytes=(\d+)-(\d*)/.exec(req.headers.get("Range") ?? "");
-  if (!hit) return fetch(req);
+  if (!hit) return range ? retried(req) : fetch(req);
   if (!range) return hit;
   const blob = await hit.blob();
   const a = +range[1], b = range[2] ? Math.min(+range[2], blob.size - 1) : blob.size - 1;
@@ -60,6 +60,25 @@ async function image(req) {
       ETag: hit.headers.get("ETag") ?? "",
     },
   });
+}
+
+// A Range request to the network, retried: unkernel's HTTP disk does not retry, and one failed read
+// reaches the guest as an I/O error (a library fails to load and the app crashes). The body is read
+// whole (a range is at most a few MiB) so that a response cut off mid-stream is retried too.
+async function retried(req) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(req, { cache: "no-store" });
+      if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`);
+      const body = await res.arrayBuffer();
+      const len = res.headers.get("Content-Length");
+      if (len !== null && +len !== body.byteLength) throw new Error("short read");
+      return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+    } catch (err) {
+      if (attempt === 5) throw err;
+      await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));   // 0.2, 0.4, 0.8, 1.6, 3.2 s
+    }
+  }
 }
 
 // The page posts {cacheImage: url} after the app's first frame: download the image whole, once,
