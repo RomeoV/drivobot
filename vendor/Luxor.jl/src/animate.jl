@@ -281,19 +281,19 @@ function animate(movie::Movie, scenelist::Vector{Scene};
         if !usenewffmpeg
             # old version of ffmpeg up to 2.1.3
             # these two commands create a palette and then an animated GIF from the resulting images using the palette
-            Luxor.FFMPEG.exe(`-loglevel panic -f image2 -i $(tempdirectory)/%10d.png -vf palettegen -y $(tempdirectory)/$(movie.movietitle)-palette.png`)
-            Luxor.FFMPEG.exe(`-loglevel panic -framerate $(framerate) -f image2 -i $(tempdirectory)/%10d.png -i $(tempdirectory)/$(movie.movietitle)-palette.png -lavfi paletteuse -y $(tempdirectory)/$(movie.movietitle).gif`)
+            _ffmpeg(`-loglevel panic -f image2 -i $(tempdirectory)/%10d.png -vf palettegen -y $(tempdirectory)/$(movie.movietitle)-palette.png`)
+            _ffmpeg(`-loglevel panic -framerate $(framerate) -f image2 -i $(tempdirectory)/%10d.png -i $(tempdirectory)/$(movie.movietitle)-palette.png -lavfi paletteuse -y $(tempdirectory)/$(movie.movietitle).gif`)
         else
-            @debug "we're running bundled FFMPEG", Luxor.FFMPEG.exe("-version")
+            @debug "we're running bundled FFMPEG", _ffmpeg(`-version`)
             # the latest version of ffmpeg uses built-in palettes and allegedly does transparency using complex filters ¯\\\_(ツ)_/¯
             if debug
                 @info "$(framerate)"
                 @info "$(tempdirectory)"
                 @info "$(tempdirectory)/$(movie.movietitle).gif"
-                Luxor.FFMPEG.exe(`-r $(framerate) -f image2 -i $(tempdirectory)/%10d.png -filter_complex "[0:v] split [a][b]; [a] palettegen=stats_mode=full:reserve_transparent=on:transparency_color=FFFFFF [p]; [b][p] paletteuse=new=1:alpha_threshold=128" -y $(tempdirectory)/$(movie.movietitle).gif`)
+                _ffmpeg(`-r $(framerate) -f image2 -i $(tempdirectory)/%10d.png -filter_complex "[0:v] split [a][b]; [a] palettegen=stats_mode=full:reserve_transparent=on:transparency_color=FFFFFF [p]; [b][p] paletteuse=new=1:alpha_threshold=128" -y $(tempdirectory)/$(movie.movietitle).gif`)
             else
                 # reduce verbosity !
-                Luxor.FFMPEG.exe(`-loglevel panic -r $(framerate) -f image2 -i $(tempdirectory)/%10d.png -filter_complex "[0:v] split [a][b]; [a] palettegen=stats_mode=full:reserve_transparent=on:transparency_color=FFFFFF [p]; [b][p] paletteuse=new=1:alpha_threshold=128" -y $(tempdirectory)/$(movie.movietitle).gif`)
+                _ffmpeg(`-loglevel panic -r $(framerate) -f image2 -i $(tempdirectory)/%10d.png -filter_complex "[0:v] split [a][b]; [a] palettegen=stats_mode=full:reserve_transparent=on:transparency_color=FFFFFF [p]; [b][p] paletteuse=new=1:alpha_threshold=128" -y $(tempdirectory)/$(movie.movietitle).gif`)
             end
         end
 
@@ -333,7 +333,7 @@ end
 
 function _make_video(movieformat, pathname, framerate, tempdirectory)
     if movieformat == ".mkv"
-        @ffmpeg_env run(`ffmpeg
+        _ffmpeg(`
         -loglevel panic
         -f image2
         -i $(tempdirectory)/%10d.png
@@ -344,7 +344,7 @@ function _make_video(movieformat, pathname, framerate, tempdirectory)
         -an
         -y $(pathname)`)
     elseif movieformat == ".mp4"
-        @ffmpeg_env run(`ffmpeg
+        _ffmpeg(`
         -loglevel panic
         -f image2
         -i $(tempdirectory)/%10d.png
@@ -355,7 +355,7 @@ function _make_video(movieformat, pathname, framerate, tempdirectory)
         -an
         -y $(pathname)`)
     elseif movieformat == ".webm"
-        @ffmpeg_env run(`ffmpeg
+        _ffmpeg(`
         -loglevel panic
         -f image2
         -i $(tempdirectory)/%10d.png

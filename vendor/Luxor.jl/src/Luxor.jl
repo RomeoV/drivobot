@@ -15,8 +15,13 @@ using Base64
 using Cairo
 using Colors
 using Dates
-using FFMPEG
-using Rsvg
+# FFMPEG and Rsvg are weak dependencies: `animate()` with `creategif`/`createmovie` needs
+# `using FFMPEG` (ext/LuxorExtFFMPEG.jl), and `readsvg()` needs `using Rsvg` (ext/LuxorExtRsvg.jl).
+_needs(pkg, what) = error("Luxor: $what needs the $pkg package: run `using $pkg` (it is an optional dependency of Luxor).")
+_ffmpeg(cmd) = _needs("FFMPEG", "making a GIF or a movie")
+_readsvgfile(fname) = _needs("Rsvg", "readsvg()")
+_readsvgstring(str) = _needs("Rsvg", "readsvg()")
+_render_svg(cr, im) = _needs("Rsvg", "placing an SVG image")
 
 import PolygonAlgorithms as PA
 

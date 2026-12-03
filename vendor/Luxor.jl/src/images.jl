@@ -75,49 +75,17 @@ placeimage(img::Cairo.CairoSurface, pt::Point, alpha; kwargs...) =
 
 # 2 SVG
 
-struct SVGimage
-    im::RsvgHandle
+# `im` is an `RsvgHandle`; its type is a parameter so that Rsvg stays an optional dependency.
+struct SVGimage{H}
+    im::H
     xpos::Float64
     ypos::Float64
     width::Float64
     height::Float64
 end
+SVGimage(im, xpos, ypos, width, height) = SVGimage{typeof(im)}(im, xpos, ypos, width, height)  # converts, as before
 
-function _readsvgfile(fname)
-    if Base.stat(fname).size == 0
-        throw(error("readsvg: file $fname not found"))
-    end
-    r = Rsvg.handle_new_from_file(fname)
-
-    if r.ptr == C_NULL
-        throw(error("readsvg: couldn't read the file $fname"))
-    end
-
-    d = Rsvg.handle_get_dimensions(r)
-    if iszero(d.width) || iszero(d.height)
-        throw(error("readsvg(): can't get dimensions of this SVG image in $(fname). Perhaps it's not a valid SVG file."))
-    end
-
-    return Luxor.SVGimage(r, d.em, d.ex, d.width, d.height)
-end
-
-function _readsvgstring(str)
-    if length(str) == 0
-        throw(error("readsvg: can't read SVG from string $(str)."))
-    end
-
-    r = Rsvg.handle_new_from_data(str)
-
-    if r.ptr == C_NULL
-        throw(error("readsvg: can't read SVG from string starting $(str[1:20])."))
-    end
-
-    d = Rsvg.handle_get_dimensions(r)
-    if iszero(d.width) || iszero(d.height)
-        throw(error("readsvg_string(): can't get dimensions of this SVG image. Perhaps it's not valid SVG."))
-    end
-    return SVGimage(r, d.em, d.ex, d.width, d.height)
-end
+# `_readsvgfile`, `_readsvgstring` and `_render_svg` are defined in ext/LuxorExtRsvg.jl.
 
 """
     readsvg(str)
@@ -186,7 +154,7 @@ function placeimage(im::SVGimage, pos = O; centered = false)
             @layer begin
                 # hack - do these extra saves prevent the UTM breakage? (#267)
                 # no, I think they don't
-                Rsvg.handle_render_cairo(Luxor._get_current_cr(), im.im)
+                _render_svg(Luxor._get_current_cr(), im)
             end
         end
     end
