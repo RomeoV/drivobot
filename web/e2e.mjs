@@ -13,12 +13,12 @@ let served = 0, cut = 0;
 const server = http.createServer((q, s) => {
   const f = path.join(root, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
   if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
+  if (q.method === "HEAD") { s.writeHead(405); return s.end(); }   // GitHub Pages' HEAD sizes can be gzipped ones: don't rely on HEAD
   const size = fs.statSync(f).size, h = { "Content-Type": types[path.extname(f)] ?? "application/octet-stream", "Accept-Ranges": "bytes", ETag: `"e2e-${size}"`,
     ...(f.endsWith(".gz") && { "Content-Encoding": "gzip" }) };   // as GitHub Pages serves .gz files
   const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? "");
   const [a, b] = m ? [+m[1], m[2] ? +m[2] : size - 1] : [0, size - 1];
   s.writeHead(m ? 206 : 200, { ...h, "Content-Length": b - a + 1, ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }) });
-  if (q.method === "HEAD") return s.end();
   if (/\.img(\.gz)?$/.test(f) && flaky && ++served % flaky === 1) {   // send half, then drop the connection
     cut++;
     return fs.createReadStream(f, { start: a, end: a + ((b - a) >> 1) }).on("end", () => s.destroy()).pipe(s, { end: false });

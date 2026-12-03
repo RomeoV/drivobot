@@ -72,9 +72,14 @@ function download(url) {
   const l = { chunks: [], have: 0, failed: false };
   let wake; const sleep = () => { l.tick = new Promise((r) => (wake = r)); };
   sleep();
-  // The image's size and ETag. Every answer carries this ETag: unkernel treats a changed one as a
-  // modified disk and fails its reads, so it must match a fallback Range request's.
-  l.head = fetch(url, { method: "HEAD", cache: "no-store" }).then((r) => r.ok ? r.headers : Promise.reject());
+  // The image's size and ETag, from a one-byte Range request: GitHub Pages gzips whole responses
+  // (a HEAD's Content-Length is the compressed size), never Range ones. Every answer carries this
+  // ETag: unkernel treats a changed one as a modified disk and fails its reads.
+  l.head = retried(new Request(url, { headers: { Range: "bytes=0-0" } })).then((r) => {
+    const m = /\/(\d+)$/.exec(r.headers.get("Content-Range") ?? "");
+    if (r.status !== 206 || !m) return Promise.reject(new Error("no Range support"));
+    return new Headers({ "Content-Length": m[1], ETag: r.headers.get("ETag") ?? "" });
+  });
   l.read = (a, b) => {   // bytes [a, b) from the chunks so far
     const out = new Uint8Array(b - a);
     let off = 0;
