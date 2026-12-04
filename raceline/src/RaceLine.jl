@@ -212,7 +212,8 @@ end
 laptime(pl::AbstractPlanner) = sqrt(pl.s)
 positions(pl::AbstractPlanner) = positions(pl.tr, pl.θ, pl.n)
 "Physical speed at each grid point."
-speeds(pl::AbstractPlanner) = (p = positions(pl); [norm(d1(p, k)) / laptime(pl) for k in eachindex(p)])
+speeds(pl::AbstractPlanner) = speeds(positions(pl), laptime(pl))
+speeds(p::AbstractVector{V2}, T) = [norm(d1(p, k)) / T for k in eachindex(p)]   # p on a uniform grid over lap time T
 
 iu(k) = 2k - 1   # x = (u_1, n_1, …, u_N, n_N, σ)
 in_(k) = 2k

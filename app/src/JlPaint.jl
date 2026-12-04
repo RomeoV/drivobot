@@ -108,25 +108,55 @@ end
 struct Job    # UI → planner: plan a new track, or (tr === nothing) replan with new params; or stop
     gen::Int; tr::Union{Nothing,Track}; prm::RaceLine.Params; stop::Bool
 end
-struct Plan   # planner → UI, after each solve
+struct Plan   # planner → UI: an iterate of the solve (at most one a frame), and its end
     gen::Int; p::Vector{V2}; v::Vector{Float64}; lap::Float64
     iters::Int; ok::Bool; done::Bool; step_ns::UInt64; total_ns::UInt64
 end
+"The solver's progress callback: sends iterates to the UI, at most one a frame; a new job stops the solve."
+mutable struct Live
+    tr::Track; plans::Channel{Plan}; jobs::Channel{Job}
+    gen::Int; iters::Int; t0::UInt64; last::UInt64; sent::UInt64   # last: the previous iterate
+end
+Live(tr, plans, jobs) = Live(tr, plans, jobs, 0, 0, 0, 0, 0)
+function start!(l::Live, gen)
+    t = time_ns()
+    l.gen, l.iters, l.t0, l.last, l.sent = gen, 0, t, t, 0
+    return l
+end
+function (l::Live)(θ, n, s)
+    l.iters += 1
+    t = time_ns(); dt = t - l.last
+    l.last = t
+    if t - l.sent >= 16_000_000
+        T, p = sqrt(s), positions(l.tr, θ, n)
+        put!(l.plans, Plan(l.gen, p, speeds(p, T), T, l.iters, true, false, dt, t - l.t0))
+        l.sent = t
+        yield()   # with one thread, the UI runs now
+    end
+    return !isready(l.jobs)
+end
 function planner(jobs::Channel{Job}, plans::Channel{Plan})
-    pl, gen, total = nothing, 0, UInt64(0)
+    pl, live = nothing, nothing
     while true
         while isready(jobs) || pl === nothing || pl.done   # idle: wait for a job
             j = take!(jobs)
-            t0, gen = time_ns(), j.gen
             tr = j.tr
-            pl = j.stop ? nothing : tr !== nothing ? NLPPlanner(tr, j.prm) : pl === nothing ? nothing : retarget!(pl, j.prm)
-            total = time_ns() - t0
+            if j.stop
+                pl = nothing
+            elseif tr !== nothing
+                live = Live(tr, plans, jobs)
+                pl = NLPPlanner(tr, j.prm; progress = live)
+            elseif pl !== nothing
+                retarget!(pl, j.prm)
+            end
+            live === nothing || start!(live, j.gen)
         end
-        cur, t0 = pl::NLPPlanner, time_ns()
+        cur, l = pl::NLPPlanner, live::Live
+        t = time_ns()
         ok = RaceLine.step!(cur)
-        dt = time_ns() - t0
-        total += dt
-        put!(plans, Plan(gen, positions(cur), speeds(cur), laptime(cur), cur.iters, ok, cur.done, dt, total))
+        cur.done || continue                               # interrupted: a job is waiting
+        t1 = time_ns()
+        put!(plans, Plan(l.gen, positions(cur), speeds(cur), laptime(cur), cur.iters, ok, true, t1 - t, t1 - l.t0))
         yield()
     end
 end

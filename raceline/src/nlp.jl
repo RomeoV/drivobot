@@ -53,8 +53,30 @@ end
 
 limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ]
 
+# The SCP stops when its predicted decrease is below 1e-3 of the objective; at the same tolerance
+# the NLP ends within 0.2% of the optimal objective (the SCP 5-14% above it), in ~20% fewer
+# iterations than at 1e-6. (1e-2 is too loose: it can stop far from the optimum.)
+const TOL = 1e-3
+
+slice(x, v) = view(x, v.offset+1:v.offset+v.length)   # an ExaModels variable's entries in x
+
+"""
+    Progress(f, v, s0)
+
+MadNLP's callback at each iterate: `f(θ, n, s)` with the iterate's line; returning `false` stops
+the solve (an interruption: `step!` continues from there).
+"""
+struct Progress{F,V} <: MadNLP.AbstractUserCallback
+    f::F; v::V; s0::Float64
+    x::Vector{Float64}   # the iterate, all of the model's variables
+end
+function (p::Progress)(solver, _)
+    MadNLP.unpack_x!(p.x, MadNLP.get_cb(solver), MadNLP.variable(MadNLP.get_x(solver)))
+    return p.f(slice(p.x, p.v.θ), slice(p.x, p.v.n), p.s0 * p.x[p.v.σ.offset+1])::Bool
+end
+
 "MadNLP with sparse callbacks and KKT system, LDLFactorizations (pure Julia), every type fixed at compile time (for --trim)."
-function nlp_solver(m; tol = 1e-6, print_level = MadNLP.ERROR)
+function nlp_solver(m, callback = MadNLP.NoUserCallback(); tol = TOL, print_level = MadNLP.ERROR)
     M = MadNLP
     barrier = M.MonotoneUpdate(tol, 10.0)
     opt = M.MadNLPOptions{Float64}(tol = tol, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
@@ -63,7 +85,7 @@ function nlp_solver(m; tol = 1e-6, print_level = MadNLP.ERROR)
     options = (interior_point = opt, linear_solver = M.LDLFactorizationsOptions(),
                iterative_refinement = M.default_options(M.RichardsonIterator, tol),
                logger = M.MadNLPLogger(print_level = print_level, file_print_level = print_level),
-               intermediate_callback = M.NoUserCallback())
+               intermediate_callback = callback)
     return M.MadNLPSolver(m, options, M.SparseCallback, M.SparseKKTSystem, M.LDLSolver, M.RichardsonIterator,
                           M.InertiaAuto, M.ExactHessian, M.MakeParameter, M.EnforceEquality; barrier)
 end
@@ -87,31 +109,39 @@ end
 
 const MU_WARM = 1e-4   # the barrier parameter a warm-started solve starts from
 
-function NLPPlanner(tr::Track, prm::Params = Params())
+function NLPPlanner(tr::Track, prm::Params = Params(); progress = (θ, n, s) -> true)
     θ, _ = speed_profile(tr, prm)
     n = zeros(prm.N)
     J, s = exact(positions(tr, θ, n), prm)
     m, v = raceline_model(tr, prm, θ, n, J / prm.N, s)
-    return NLPPlanner(tr, prm, θ, n, s, J / prm.N, s, 0, false, m, v, nlp_solver(m))
+    solver = nlp_solver(m, Progress(progress, v, s, zeros(m.meta.nvar)))
+    return NLPPlanner(tr, prm, θ, n, s, J / prm.N, s, 0, false, m, v, solver)
 end
 
-"One solve. Returns true if it converged; otherwise the line is kept, and the next solve starts cold."
+"""
+One solve. Returns true if it converged. Interrupted (`progress` returned false), it keeps the
+iterate, and the next `step!` continues from it; failed, it keeps the last good line, and the
+next starts cold from there.
+"""
 function step!(pl::NLPPlanner)
     pl.done && return false
-    k0 = pl.solver.cnt.k              # MadNLP counts on across re-solves
-    r = MadNLP.solve!(pl.solver)
+    sv = pl.solver
+    k0 = sv.cnt.k                     # MadNLP counts on across re-solves
+    r = MadNLP.solve!(sv)
     pl.iters += r.iter - k0
-    pl.done = true
-    if !(r.status in (MadNLP.SOLVE_SUCCEEDED, MadNLP.SOLVED_TO_ACCEPTABLE_LEVEL))
-        pl.solver.status = MadNLP.INITIAL   # cold: from the model's start, the last good line
-        pl.solver.barrier.mu_init = 0.1
+    interrupted = r.status == MadNLP.USER_REQUESTED_STOP
+    if !interrupted && !(r.status in (MadNLP.SOLVE_SUCCEEDED, MadNLP.SOLVED_TO_ACCEPTABLE_LEVEL))
+        sv.status = MadNLP.INITIAL    # cold: from the model's start, the last good line
+        sv.barrier.mu_init = 0.1
+        pl.done = true
         return false
     end
     pl.θ, pl.n = solution(r, pl.v.θ), solution(r, pl.v.n)
     pl.s = pl.s0 * solution(r, pl.v.σ)[1]
-    copyto!(pl.m.meta.x0, r.solution)  # the next solve starts here
-    pl.solver.barrier.mu_init = MU_WARM
-    return true
+    copyto!(pl.m.meta.x0, r.solution) # the next solve starts here
+    sv.barrier.mu_init = interrupted ? max(MU_WARM, MadNLP.get_mu(sv)) : MU_WARM
+    pl.done = !interrupted
+    return !interrupted
 end
 
 function retarget!(pl::NLPPlanner, prm::Params)

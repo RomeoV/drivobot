@@ -53,3 +53,12 @@ end
     @test RaceLine.step!(nl) && nl.iters < 25            # warm: from the last primal-dual point
     @test laptime(nl) ≈ laptime(solve!(Planner(demo_track(), Params(λ = 10.0, μg = 6.0)))) rtol = 0.02
 end
+
+@testset "NLP: progress at each iterate; an interrupted solve continues from where it stopped" begin
+    seen = Ref(0)
+    nl = NLPPlanner(demo_track(), Params(λ = 10.0); progress = (θ, n, s) -> (seen[] += 1; seen[] != 10))
+    @test !RaceLine.step!(nl) && !nl.done && nl.iters == 9   # stopped at the 10th callback
+    @test RaceLine.step!(nl) && nl.done && seen[] > 10
+    ref = NLPPlanner(demo_track(), Params(λ = 10.0)); RaceLine.step!(ref)
+    @test laptime(nl) ≈ laptime(ref) rtol = 1e-3
+end
