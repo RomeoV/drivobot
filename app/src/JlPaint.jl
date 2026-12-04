@@ -169,6 +169,7 @@ mutable struct App
     frame::Matrix{UInt32}; ctx::CairoContext   # the screen; layout matches the framebuffer
     lux::L.Drawing                             # Luxor's current drawing, drawing into ctx
     barimg::Matrix{UInt32}                     # the bar without the star, rendered once
+    trackimg::Matrix{UInt32}                   # the screen with the track, without the line: once a track (0×0: stale)
     params::Params
     last::Union{Nothing,Tuple{Float64,Float64}}
     dirty::UnitRange{Int}                      # rows changed since the last present
@@ -183,7 +184,7 @@ function App(w::Int, h::Int, params::Params = Params())
     ctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
     lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
     lux.surface, lux.cr = ctx.surface, ctx
-    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing, 0, nothing,
+    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing, 0, nothing,
             Channel{Job}(Inf), Channel{Plan}(16))
     Threads.@spawn :default planner(a.jobs, a.plans)
     background!(a)
@@ -212,7 +213,7 @@ function finish_stroke!(a::App)
     pts = a.stroke
     len = sum(i -> hypot((pts[i+1] - pts[i])...), 1:length(pts)-1; init = 0.0)
     if length(pts) > 10 && len > 400 && hypot((pts[end] - pts[1])...) < 0.25len
-        a.tr = Track([MPP * q for q in pts], WIDTH)
+        track!(a, Track([MPP * q for q in pts], WIDTH))
         submit!(a, a.tr)
         scene!(a)
     end
@@ -221,16 +222,21 @@ end
 
 px(q::V2) = q / MPP
 function scene!(a::App)   # the track and the current racing line, coloured by speed (blue slow, red fast)
-    background!(a)
-    tr = a.tr::Track
     c = a.ctx
-    set_line_join(c, Cairo.CAIRO_LINE_JOIN_ROUND)
-    for k in 0:300
-        q = px(RaceLine.centerline(tr, k / 300)[1])
-        k == 0 ? move_to(c, q...) : line_to(c, q...)
+    if size(a.trackimg) == size(a.frame)   # the track as last drawn: copied, not drawn again
+        copyto!(a.frame, a.trackimg); mark_dirty!(a)
+    else
+        background!(a)
+        tr = a.tr::Track
+        set_line_join(c, Cairo.CAIRO_LINE_JOIN_ROUND)
+        for k in 0:300
+            q = px(RaceLine.centerline(tr, k / 300)[1])
+            k == 0 ? move_to(c, q...) : line_to(c, q...)
+        end
+        set_source_rgb(c, 0.25, 0.25, 0.28); set_line_width(c, WIDTH / MPP); stroke_preserve(c)
+        set_source_rgb(c, 0.5, 0.5, 0.5); set_line_width(c, 1); stroke(c)
+        flush!(a); a.trackimg = copy(a.frame)
     end
-    set_source_rgb(c, 0.25, 0.25, 0.28); set_line_width(c, WIDTH / MPP); stroke_preserve(c)
-    set_source_rgb(c, 0.5, 0.5, 0.5); set_line_width(c, 1); stroke(c)
     pn = a.plan
     pn === nothing && (flush!(a); touch!(a, 1, a.h); return)
     p, v = pn.p, pn.v
@@ -243,6 +249,9 @@ function scene!(a::App)   # the track and the current racing line, coloured by s
     end
     flush!(a); touch!(a, 1, a.h)
 end
+
+"A new track (or none): its cached image is stale."
+track!(a::App, tr) = (a.tr = tr; a.trackimg = zeros(UInt32, 0, 0); a)
 
 "A job for the planner: plan this track, or (nothing) replan the current one with the params; `stop`: neither."
 function submit!(a::App, tr::Union{Nothing,Track}; stop = false)
@@ -274,7 +283,7 @@ function step!(a::App, p::Pointer, t::Float64)
     p.pressed = false
     if active && p.y < bar(a)
         background!(a); a.last = nothing; empty!(a.stroke)
-        a.tr === nothing || (a.tr = nothing; submit!(a, nothing; stop = true))
+        a.tr === nothing || (track!(a, nothing); submit!(a, nothing; stop = true))
     elseif active
         c = a.ctx
         set_source_rgb(c, hue(t)...); set_line_width(c, a.params.thickness); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
