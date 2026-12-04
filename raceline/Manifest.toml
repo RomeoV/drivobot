@@ -4,7 +4,7 @@ environment_id = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 environment_name = "RaceLine"
 julia_version = "1.14.0-beta2"
 manifest_format = "2.2"
-project_hash = "41422bb3d0523ba28335e75059c2e5bba6b00e2f"
+project_hash = "084d38316f3f01b60723669e4fe97a1486946314"
 
 [[deps.AMD]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse_jll"]
@@ -392,8 +392,7 @@ version = "1.3.0"
 
 [[deps.OpenBLAS32_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "JLLWrappers", "Libdl", "libblastrampoline_jll"]
-git-tree-sha1 = "5f3c793e9769276c7d272e396fea31f42f6ef883"
-registries = "General"
+path = "../vendor/OpenBLAS32_jll.jl"
 uuid = "656ef2d0-ae68-5445-9ca0-591084a874a2"
 version = "0.3.34+2"
 
@@ -511,7 +510,7 @@ version = "1.11.0"
     julia_version = "1.14.0"
 
 [[deps.RaceLine]]
-deps = ["Clarabel", "ExaModels", "LinearAlgebra", "MadNLP", "SparseArrays", "StaticArrays", "Test"]
+deps = ["Clarabel", "ExaModels", "LinearAlgebra", "MadNLP", "OpenBLAS32_jll", "SparseArrays", "StaticArrays", "Test"]
 path = "."
 uuid = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 version = "0.1.0"

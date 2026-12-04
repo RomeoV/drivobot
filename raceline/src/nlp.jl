@@ -58,7 +58,8 @@ function nlp_solver(m; tol = 1e-6, print_level = MadNLP.ERROR)
     M = MadNLP
     barrier = M.MonotoneUpdate(tol, 10.0)
     opt = M.MadNLPOptions{Float64}(tol = tol, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
-                                   linear_solver = M.LDLSolver, print_level = print_level, barrier = barrier)
+                                   linear_solver = M.LDLSolver, print_level = print_level, barrier = barrier,
+                                   blas_num_threads = 0)   # no BLAS: none is used
     options = (interior_point = opt, linear_solver = M.LDLFactorizationsOptions(),
                iterative_refinement = M.default_options(M.RichardsonIterator, tol),
                logger = M.MadNLPLogger(print_level = print_level, file_print_level = print_level),
