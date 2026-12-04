@@ -139,8 +139,9 @@ What would simplify or speed this up the most, by layer (the gains are estimates
 | browser | WebGPU compute | batched model evaluation (many replans, or many tracks) on the GPU |
 
 The biggest single step is direct-to-wasm Julia: the whole Linux layer (kernel, glibc, ELF loader,
-the 15 MiB download, the 3-5 s boot) would go, leaving the trimmed program and its libraries,
-compiled to wasm. The cheapest one is native FP in unkernel: no change to this repository at all.
+the 15 MiB download, the 3-5 s boot) goes, leaving the trimmed program, compiled to wasm. That
+already works, with WasmCodegen: [Direct to WebAssembly](@ref). The cheapest step for the Linux
+version is native FP in unkernel: no change to this repository at all.
 
 ## CI
 

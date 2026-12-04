@@ -21,5 +21,6 @@ makedocs(
         ],
         "Performance" => "performance.md",
         "Trimming and vendored patches" => "trimming.md",
+        "Direct to WebAssembly" => "wasm.md",
         "API" => "api.md",
     ])

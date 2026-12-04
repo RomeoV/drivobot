@@ -5,6 +5,8 @@ a nonlinear program solved in Julia, compiled with `juliac --trim`, running on L
 WebAssembly, in your browser.
 
 **[Try it →](https://romeov.github.io/drivobot/)** (Chrome/Edge 137+, Firefox 153+, Safari 27+)
+Or **[directly as WebAssembly →](https://romeov.github.io/drivobot/direct/)**: the planner compiled to
+WasmGC, without Linux ([Direct to WebAssembly](@ref)).
 
 | On a phone (the CI browser test) | One frame, as Julia draws it |
 |:--:|:--:|
@@ -38,6 +40,7 @@ RaceLine.step!(pl)                             # one MadNLP solve
 | [Convex vs NLP](@ref) | Clarabel's SCP against MadNLP's NLP |
 | [Performance](@ref) | The non-trivial optimizations, measured |
 | [Trimming and vendored patches](@ref) | What it took to compile all of it with `--trim` |
+| [Direct to WebAssembly](@ref) | The planner compiled to WasmGC by WasmCodegen.jl: no Linux, no emulator |
 
 Built on **[JuliaC](https://github.com/JuliaLang/JuliaC.jl)** (`--trim`), checked by
 **[JET](https://github.com/aviatesk/JET.jl)**, and run by **[unkernel](https://github.com/pithings/unkernel)**;

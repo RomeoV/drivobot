@@ -11,7 +11,7 @@ native takes ~1.4 s in Firefox, ~50× slower. What made the planner interactive 
 | 4 | **phase-form Fourier terms** | a cos ωθ + b sin ωθ = R cos(ωθ − φ): half the trig calls |
 | 5 | **polynomial sin/cos** | range reduction + an odd degree-11 polynomial, 1e-11 accurate |
 | 6 | **auxiliary variables** for c(θ), c'(θ), p | small, sparse derivative expressions; ExaModels compiles each once |
-| 7 | **LDLFactorizations** | pure Julia sparse LDLᵀ: no BLAS, no MUMPS, nothing to load |
+| 7 | **LDLFactorizations**, ordered by **CliqueTrees** | pure Julia sparse LDLᵀ and fill-reducing ordering: no BLAS, no MUMPS, no SuiteSparse |
 | 8 | **a planner thread + interrupts** | the UI never waits; a new track stops the old solve at the next iterate |
 | 9 | **at most one plan per frame** | iterates faster than 16 ms are skipped, not queued |
 | 10 | **a cached track image, dirty rows** | a frame redraws the line over a copy of the track, and writes only changed rows to `/dev/fb0` |

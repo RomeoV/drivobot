@@ -5,12 +5,13 @@ The planner compiled straight to WebAssembly (WasmGC) by
 
 ```sh
 julia +1.13 --project=wasm wasm/build.jl out.wasm      # ~5 min
-node --experimental-wasm-exnref wasm/smoke.mjs out.wasm path/to/WasmCodegen.jl/js/julia.mjs
+node --experimental-wasm-exnref wasm/smoke.mjs out.wasm path/to/WasmCodegen.jl/js/julia.mjs   # nlplap vs native
 ```
 
-Today: `nlplap(width)` builds a track, its ExaModels model and MadNLP solver, solves, and returns
-the lap time: a 2.0 MB module, the lap within 1e-9 of native's (Wasm has no fused multiply-add),
-~150 ms a solve in Node once warm (the emulator: ~1.4 s).
+`app.jl` is the interactive app (served at `/direct/`, `web/direct/`): exports per event, draw
+commands to the page's canvas, in a Web Worker, interrupted through a shared counter. `nlplap(width)`
+solves a fixed track headlessly: its lap is within 1e-9 of native's (Wasm has no fused multiply-add).
+2.1 MB; ready in ~60 ms, a replan in ~60 ms, in Chromium. Browser test: `node web/e2e-direct.mjs SITE`.
 
 What it took (each a small patch of a vendored package):
 

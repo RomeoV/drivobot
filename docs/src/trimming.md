@@ -26,7 +26,7 @@ Each patch is its own commit on the unmodified source.
 
 | package | patch |
 |---|---|
-| MadNLP 0.11 | positional typed constructor; typed barrier field; `Core.stdout` logger; re-solves from the callback's x0; `LDLSolver` reports a zero pivot as singular instead of throwing, with a concrete factorization type; no BLAS unless used (`blasfree.jl`: its own `dot`, `norm`, `axpy!`) |
+| MadNLP 0.11 | positional typed constructor; typed barrier field; `Core.stdout` logger; re-solves from the callback's x0; `LDLSolver` reports a zero pivot as singular instead of throwing, with a concrete factorization type; no BLAS unless used (`blasfree.jl`: its own `dot`, `norm`, `axpy!`); the LDLᵀ ordered by CliqueTrees, not AMD; for WasmGC: KKT views by `memoryref`, not pointers ([Direct to WebAssembly](@ref)) |
 | ExaModels 0.15 | the Hessian sparsity probe takes the generic path for mixed leaves |
 | OpenBLAS32_jll | no BLAS forwarding at load with `JLLWRAPPERS_LAZY=1` (it loaded 70 MB) |
 | JLLWrappers 1.8 | with `JLLWRAPPERS_LAZY=1`, libraries are `dlopen`ed on first use |

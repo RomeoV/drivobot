@@ -67,12 +67,49 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: "*.png" }
+      - uses: actions/upload-artifact@v7
+        with: { name: site, path: site }
+
+  direct:   # the planner compiled straight to WebAssembly (wasm/), served under /direct/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with: { version: "1.13" }   # WasmCodegen doesn't support 1.14 yet
+      - uses: julia-actions/cache@v3
+      - name: Build (WasmCodegen)
+        run: |
+          julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
+          julia --project=wasm wasm/build.jl app.wasm
+          mkdir -p direct-site/direct && cp web/style.css direct-site/ && cp web/direct/* app.wasm direct-site/direct/
+          cp "$(julia --project=wasm -e 'using WasmCodegen; print(WasmCodegen.JS_HOST)')" direct-site/direct/
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Browser test (Chromium as a phone)
+        working-directory: web
+        run: |
+          npm ci --silent && npx playwright install --with-deps --only-shell chromium
+          node e2e-direct.mjs ../direct-site ../e2e-direct.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: screenshots-direct, path: "*.png" }
+      - uses: actions/upload-artifact@v7
+        with: { name: direct, path: direct-site/direct }
+
+  pages:   # the site: the app, its docs, and the direct-wasm page
+    needs: [build, direct]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: site, path: site }
+      - uses: actions/download-artifact@v7
+        with: { name: direct, path: site/direct }
       - uses: actions/upload-pages-artifact@v5
         with: { path: site }
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'  # other branches: build and test only
-    needs: build
+    needs: pages
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
