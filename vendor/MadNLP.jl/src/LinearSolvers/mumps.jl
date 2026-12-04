@@ -169,6 +169,7 @@ end
 function MumpsSolver(csc::SparseMatrixCSC{T,Int32};
     opt=MumpsOptions(), logger=MadNLPLogger(),
 ) where T
+    forward_lp64_blas()
 
     I,J = findIJ(csc)
     sym_perm = zeros(Int32,csc.n)

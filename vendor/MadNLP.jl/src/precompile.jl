@@ -85,7 +85,7 @@
     end
 
     nlp = HS15Model()
-    __init__()
+    forward_lp64_blas()   # (was __init__(), which did only this)
     
     @compile_workload begin
         madnlp(nlp; print_level=MadNLP.ERROR)

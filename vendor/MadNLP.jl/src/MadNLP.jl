@@ -2,8 +2,9 @@ module MadNLP
 
 import Pkg.TOML: parsefile
 import Printf: @sprintf
-import LinearAlgebra: BLAS, LAPACK, Adjoint, Symmetric, Diagonal, mul!, ldiv!, rdiv!, lmul!, rmul!, norm, dot, diagind, normInf, transpose!, issuccess
-import LinearAlgebra: BlasReal, bunchkaufman, cholesky, qr, lu, bunchkaufman!, cholesky!, axpy!, LowerTriangular
+import LinearAlgebra
+import LinearAlgebra: BLAS, LAPACK, Adjoint, Symmetric, Diagonal, mul!, ldiv!, rdiv!, lmul!, rmul!, diagind, normInf, transpose!, issuccess
+import LinearAlgebra: BlasReal, bunchkaufman, cholesky, qr, lu, bunchkaufman!, cholesky!, LowerTriangular
 import LinearAlgebra.BLAS: libblastrampoline, BlasInt, @blasfunc
 import SparseArrays: SparseArrays, AbstractSparseMatrix, SparseMatrixCSC, sparse, getcolptr, rowvals, nnz, nonzeros
 import Base: string, show, print, size, getindex, copyto!, @kwdef
@@ -17,7 +18,9 @@ import MUMPS_seq_jll, OpenBLAS32_jll
 export MadNLPSolver, MadNLPOptions, LDLSolver, LapackCPUSolver, MumpsSolver, MadNLPExecutionStats, madnlp, solve!, madsuite, SchurComplementKKTSystem
 Base.USE_GPL_LIBS && export UmfpackSolver, CHOLMODSolver
 
-function __init__()
+# MUMPS wants an LP64 BLAS: forward one when a MumpsSolver is made (it was done in __init__,
+# which loaded OpenBLAS32, and through LBT OpenBLAS64, into every program using MadNLP)
+function forward_lp64_blas()
     config = BLAS.lbt_get_config()
     if !any(lib -> lib.interface == :lp64, config.loaded_libs)
         BLAS.lbt_forward(OpenBLAS32_jll.libopenblas_path)
@@ -31,6 +34,7 @@ introduce() = "\033[34mMad\033[31mN\033[32mL\033[35mP\033[0m version v$(version(
 
 include("enums.jl")
 include("utils.jl")
+include("blasfree.jl")   # dot, norm, axpy! without BLAS
 include("matrixtools.jl")
 include(joinpath("Callbacks", "nlpmodels.jl"))
 include(joinpath("Callbacks", "wrappers.jl"))
