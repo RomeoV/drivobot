@@ -9,15 +9,18 @@ and reads touch input from evdev.
   Julia logo, cursor) with Luxor drawing into the same Cairo context. Drag to paint, tap the red bar to clear.
   A stroke that closes on itself becomes a 12 m wide racetrack (0.5 m per pixel), and its racing line is
   planned live on a thread of its own (`JULIA_NUM_THREADS=1,1`: the UI on the interactive thread), so
-  drawing never waits for a solve: each solve is drawn coloured by speed, the lap time and planning
-  time printed for the page. The page boots the kernel on 2 CPUs; that needs a cross-origin isolated
+  drawing never waits for a solve: the solver's iterates are drawn as it goes (at most one a frame),
+  coloured by speed, the lap time and planning time printed for the page; a new track or setting
+  interrupts the solve. The page boots the kernel on 2 CPUs; that needs a cross-origin isolated
   page, which the service worker provides (its responses carry COOP/COEP; a first visit reloads once). Sliders for grip (μg), braking and the lap time vs jerk weight
   (log₁₀ λ) replan it live, warm-started from the current line (`RaceLine.retarget!`).
   `jlpaint --png out.png` paints a scripted track, plans it and replans it with less grip, without a framebuffer.
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress
   along a Fourier-fitted centerline, lateral offset, s = T²). The app's planner, `NLPPlanner`
-  (`src/nlp.jl`), writes it down as one nonconvex NLP, as is (ExaModels), solved by MadNLP with MUMPS
-  (~160 ms native). `Planner`, the earlier one, solves it by sequential convex programming, one SOCP per
+  (`src/nlp.jl`), writes it down as one nonconvex NLP, as is (ExaModels), solved by MadNLP with
+  LDLFactorizations (pure Julia; no BLAS is loaded): ~30 iterations and ~25 ms native, a replan
+  1-13 iterations from the last primal-dual point. Tolerance 1e-3, the SCP's own stopping rule; the
+  NLP ends within 0.2% of the optimal objective, the SCP 5-14% above it. `Planner`, the earlier one, solves it by sequential convex programming, one SOCP per
   step (Clarabel), with a ratio-test trust region on the exact objective; the tests compare the two.
 - `tools/jet.jl`: JET checks: package errors (JlPaint, RaceLine), and runtime dispatch reachable from `@main` and from the planner
   (what `--trim` rejects).
@@ -63,11 +66,18 @@ and reads touch input from evdev.
 - `vendor/MadNLP.jl`: MadNLP 0.11.0 patched for `--trim`, additively (each patch is its own commit on
   the unmodified source): a constructor taking the solver's component types as positional `Type`
   arguments (keyword arguments lose them), next to the keyword one, which now forwards to it; the
-  barrier update as a typed field; the logger printing to `Core.stdout`, without `printstyled`.
+  barrier update as a typed field; the logger printing to `Core.stdout`, without `printstyled`. And:
+  re-solves start from the callback's x0 (they failed with fixed variables); `LDLSolver` reports a
+  zero pivot as singular (MadNLP regularizes) instead of throwing, with a concrete factorization
+  type; no BLAS unless used: the LP64 forward for MUMPS happens when a `MumpsSolver` is made, not in
+  `__init__`, `blas_num_threads = 0` leaves BLAS alone, and `dot`/`norm`/`axpy!` are MadNLP's own
+  (`src/blasfree.jl`: loops on dense float vectors, LinearAlgebra's methods otherwise).
+- `vendor/OpenBLAS32_jll.jl`: OpenBLAS32_jll 0.3.34+2 not forwarding BLAS at load with
+  `JLLWRAPPERS_LAZY=1` (that loaded libblastrampoline and both OpenBLAS builds, 70 MB).
 - `vendor/ExaModels.jl`: ExaModels 0.15.0; the Hessian sparsity probe takes its generic path for mixed
   leaves (a special case built a loop over `Val(true)` that `--trim` rejects).
 - `vendor/JLLWrappers.jl` also `dlopen`s libblastrampoline for JLLs that depend on it, instead of calling
-  its `eager_mode`, a dynamic loop over modules.
+  its `eager_mode`, a dynamic loop over modules (not with `JLLWRAPPERS_LAZY=1`).
 
 CI (`.github/workflows/pages.yml`) builds natively on `ubuntu-24.04-arm` with Julia
 1.14.0-beta2 and `JULIA_CPU_TARGET=generic`, then deploys to GitHub Pages.
