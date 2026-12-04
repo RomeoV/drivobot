@@ -30,8 +30,8 @@ end
 using PrecompileTools: @setup_workload, @compile_workload
 
 # Version info
-const VERSION_STRING = string(pkgversion(@__MODULE__))   # at load time: no Project.toml read when solving
-version() = VERSION_STRING
+const MADNLP_VERSION = pkgversion(@__MODULE__)   # at load time: no Project.toml read (and parsed) when solving
+version() = string(MADNLP_VERSION)
 introduce() = "\033[34mMad\033[31mN\033[32mL\033[35mP\033[0m version v$(version())"
 
 include("enums.jl")

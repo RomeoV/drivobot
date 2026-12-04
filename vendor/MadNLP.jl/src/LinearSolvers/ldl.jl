@@ -22,7 +22,7 @@ function LDLSolver(
 
     return LDLSolver(
         # ordered by CliqueTrees (pure Julia, AMF) rather than AMD (SuiteSparse, C): runs anywhere, also in Wasm
-        LDLF.ldl(full; P = first(CliqueTrees.permutation(full))),
+        LDLF.ldl(full, T; P = first(CliqueTrees.permutation(full))),   # (with T: no copy of `full`)
         tril, full, tril_to_full_view, opt, logger
     )
 end
@@ -65,6 +65,6 @@ default_options(::Type{LDLSolver}) = LDLFactorizationsOptions()
 function improve!(M::LDLSolver)
     return false
 end
-const LDLF_VERSION = string(pkgversion(LDLF))
+const LDLF_VERSION = pkgversion(LDLF)   # at load time
 introduce(::LDLSolver) = "LDLFactorizations v$LDLF_VERSION"
 is_supported(::Type{LDLSolver},::Type{T}) where T <: AbstractFloat = true

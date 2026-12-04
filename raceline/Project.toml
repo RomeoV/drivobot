@@ -3,6 +3,7 @@ uuid = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 version = "0.1.0"
 
 [deps]
+CliqueTrees = "60701a23-6482-424a-84db-faee86b9b1f8"
 Clarabel = "61c947e1-3e6d-4ee4-985a-eec8c727bd6e"
 ExaModels = "1037b233-b668-4ce9-9b63-f9f681f55dd2"
 OpenBLAS32_jll = "656ef2d0-ae68-5445-9ca0-591084a874a2"
@@ -13,6 +14,7 @@ StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [sources]
+CliqueTrees = {path = "../vendor/CliqueTrees.jl"}
 Clarabel = {path = "../vendor/Clarabel.jl"}
 ExaModels = {path = "../vendor/ExaModels.jl"}
 OpenBLAS32_jll = {path = "../vendor/OpenBLAS32_jll.jl"}

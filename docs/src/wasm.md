@@ -6,7 +6,7 @@ no CPU emulator, no Julia runtime. A 2 MB module instead of a 15 MiB disk image.
 
 | | Linux in wasm (unkernel) | direct (WasmCodegen) |
 |---|---|---|
-| download | 15 MiB (gzipped image) | 2.1 MB module |
+| download | 15 MiB (gzipped image) | 2.4 MB module |
 | start | 3-5 s (boot) | ~60 ms |
 | first solve | ~1.4 s | ~0.6 s (with the engine's warm-up) |
 | replan | ~0.26 s | ~0.06 s |
