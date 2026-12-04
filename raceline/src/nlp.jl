@@ -21,14 +21,16 @@ function raceline_model(tr::Track, prm::Params, θ0, n0, J0, s0)
     c, cx = add_var(c, N; start = [d[1][1] for d in cd]); c, cy = add_var(c, N; start = [d[1][2] for d in cd])
     c, tx = add_var(c, N; start = [d[2][1] for d in cd]); c, ty = add_var(c, N; start = [d[2][2] for d in cd])
     c, px = add_var(c, N; start = [q[1] for q in p0]);    c, py = add_var(c, N; start = [q[2] for q in p0])
-    # the centerline c(θ) and its tangent c'(θ): Fourier sums, one harmonic per term
-    h = [(k, j, 2π * j, tr.a[j][1], tr.a[j][2], tr.b[j][1], tr.b[j][2]) for k in 1:N for j in 1:K]
+    # the centerline c(θ) and its tangent c'(θ): Fourier sums, one harmonic per term, each in phase
+    # form (a cos ωθ + b sin ωθ = R cos(ωθ - φ)): one sin or cos per term instead of two; fast ones (trig.jl)
+    h = [(k, ω, hypot(tr.a[j][1], tr.b[j][1]), atan(tr.b[j][1], tr.a[j][1]), hypot(tr.a[j][2], tr.b[j][2]), atan(tr.b[j][2], tr.a[j][2]))
+         for k in 1:N for j in 1:K for ω in (2π * j,)]
     c, ccx = add_con(c, cx[k] - tr.a0[1] for k in 1:N); c, ccy = add_con(c, cy[k] - tr.a0[2] for k in 1:N)
     c, ctx = add_con(c, tx[k] for k in 1:N);             c, cty = add_con(c, ty[k] for k in 1:N)
-    c, _ = add_con!(c, ccx, k => -(ax * cos(ω * θ[k]) + bx * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
-    c, _ = add_con!(c, ccy, k => -(ay * cos(ω * θ[k]) + by * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
-    c, _ = add_con!(c, ctx, k => -ω * (bx * cos(ω * θ[k]) - ax * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
-    c, _ = add_con!(c, cty, k => -ω * (by * cos(ω * θ[k]) - ay * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
+    c, _ = add_con!(c, ccx, k => -Rx * fcos(ω * θ[k] - φx) for (k, ω, Rx, φx, Ry, φy) in h)
+    c, _ = add_con!(c, ccy, k => -Ry * fcos(ω * θ[k] - φy) for (k, ω, Rx, φx, Ry, φy) in h)
+    c, _ = add_con!(c, ctx, k => ω * Rx * fsin(ω * θ[k] - φx) for (k, ω, Rx, φx, Ry, φy) in h)
+    c, _ = add_con!(c, cty, k => ω * Ry * fsin(ω * θ[k] - φy) for (k, ω, Rx, φx, Ry, φy) in h)
     # positions p = c + n N, N the unit normal
     c, _ = add_con(c, px[k] - cx[k] + n[k] * ty[k] / sqrt(tx[k]^2 + ty[k]^2) for k in 1:N)
     c, _ = add_con(c, py[k] - cy[k] - n[k] * tx[k] / sqrt(tx[k]^2 + ty[k]^2) for k in 1:N)

@@ -344,6 +344,7 @@ end
 
 solve!(pl::AbstractPlanner) = (while !pl.done; step!(pl); end; pl)
 
+include("trig.jl")
 include("nlp.jl")
 
 end # module
