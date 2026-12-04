@@ -18,8 +18,10 @@ each step, so every accepted iterate is feasible.
 module RaceLine
 using LinearAlgebra, SparseArrays, StaticArrays
 import Clarabel
+using ExaModels: ExaModels, ExaCore, ExaModel, add_var, add_con, add_con!, add_obj, solution
+import MadNLP
 
-export Track, Params, Planner, BandedKKT, step!, solve!, retarget!, positions, speeds, laptime
+export Track, Params, Planner, NLPPlanner, BandedKKT, step!, solve!, retarget!, positions, speeds, laptime
 
 include("bandedkkt.jl")
 
@@ -177,7 +179,10 @@ end
 const SETTINGS = Clarabel.Settings(iterative_refinement_enable = false, presolve_enable = false)
 const QDLDLKKT = Clarabel.DirectLDLKKTSolver{Float64,Clarabel.QDLDLDirectLDLSolver{Float64}}
 
-mutable struct Planner{K}
+"A planner: anything with a track `tr`, a line `θ`, `n`, the squared lap time `s` and `step!`."
+abstract type AbstractPlanner end
+
+mutable struct Planner{K} <: AbstractPlanner
     tr::Track; prm::Params
     θ::Vector{Float64}; n::Vector{Float64}; s::Float64
     J0::Float64; s0::Float64
@@ -204,10 +209,10 @@ function Planner(tr::Track, prm::Params = Params(); kkt::Type{K} = QDLDLKKT) whe
     return pl
 end
 
-laptime(pl::Planner) = sqrt(pl.s)
-positions(pl::Planner) = positions(pl.tr, pl.θ, pl.n)
+laptime(pl::AbstractPlanner) = sqrt(pl.s)
+positions(pl::AbstractPlanner) = positions(pl.tr, pl.θ, pl.n)
 "Physical speed at each grid point."
-speeds(pl::Planner) = (p = positions(pl); [norm(d1(p, k)) / laptime(pl) for k in eachindex(p)])
+speeds(pl::AbstractPlanner) = (p = positions(pl); [norm(d1(p, k)) / laptime(pl) for k in eachindex(p)])
 
 iu(k) = 2k - 1   # x = (u_1, n_1, …, u_N, n_N, σ)
 in_(k) = 2k
@@ -336,6 +341,8 @@ function retarget!(pl::Planner, prm::Params)
     return pl
 end
 
-solve!(pl::Planner) = (while !pl.done; step!(pl); end; pl)
+solve!(pl::AbstractPlanner) = (while !pl.done; step!(pl); end; pl)
+
+include("nlp.jl")
 
 end # module

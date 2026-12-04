@@ -9,14 +9,16 @@ and reads touch input from evdev.
   Julia logo, cursor) with Luxor drawing into the same Cairo context. Drag to paint, tap the red bar to clear.
   A stroke that closes on itself becomes a 12 m wide racetrack (0.5 m per pixel), and its racing line is
   planned live on a thread of its own (`JULIA_NUM_THREADS=1,1`: the UI on the interactive thread), so
-  drawing never waits for a solve: each SCP step is drawn coloured by speed, the lap time and planning
+  drawing never waits for a solve: each solve is drawn coloured by speed, the lap time and planning
   time printed for the page. The page boots the kernel on 2 CPUs; that needs a cross-origin isolated
   page, which the service worker provides (its responses carry COOP/COEP; a first visit reloads once). Sliders for grip (μg), braking and the lap time vs jerk weight
   (log₁₀ λ) replan it live, warm-started from the current line (`RaceLine.retarget!`).
   `jlpaint --png out.png` paints a scripted track, plans it and replans it with less grip, without a framebuffer.
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress
-  along a Fourier-fitted centerline, lateral offset, s = T²), optimized by sequential convex programming,
-  one SOCP per step (Clarabel), with a ratio-test trust region on the exact objective.
+  along a Fourier-fitted centerline, lateral offset, s = T²). The app's planner, `NLPPlanner`
+  (`src/nlp.jl`), writes it down as one nonconvex NLP, as is (ExaModels), solved by MadNLP with MUMPS
+  (~160 ms native). `Planner`, the earlier one, solves it by sequential convex programming, one SOCP per
+  step (Clarabel), with a ratio-test trust region on the exact objective; the tests compare the two.
 - `tools/jet.jl`: JET checks: package errors (JlPaint, RaceLine), and runtime dispatch reachable from `@main` and from the planner
   (what `--trim` rejects).
 - `tools/mkimage.py`: turns the `juliac --bundle` output into a small ext4 image: unused
@@ -58,6 +60,14 @@ and reads touch input from evdev.
   paths are a `const` `ArtifactLibPath <: Libdl.LazyLibraryCallback` (the pattern of
   `SuiteSparseLibPath` in SparseArrays 1.14, accepted by JuliaC since 7255a7f) instead of an
   untyped global holding a `LazyLibraryPath` with a `LazyArtifactDir` piece.
+- `vendor/MadNLP.jl`: MadNLP 0.11.0 patched for `--trim`, additively (each patch is its own commit on
+  the unmodified source): a constructor taking the solver's component types as positional `Type`
+  arguments (keyword arguments lose them), next to the keyword one, which now forwards to it; the
+  barrier update as a typed field; the logger printing to `Core.stdout`, without `printstyled`.
+- `vendor/ExaModels.jl`: ExaModels 0.15.0; the Hessian sparsity probe takes its generic path for mixed
+  leaves (a special case built a loop over `Val(true)` that `--trim` rejects).
+- `vendor/JLLWrappers.jl` also `dlopen`s libblastrampoline for JLLs that depend on it, instead of calling
+  its `eager_mode`, a dynamic loop over modules.
 
 CI (`.github/workflows/pages.yml`) builds natively on `ubuntu-24.04-arm` with Julia
 1.14.0-beta2 and `JULIA_CPU_TARGET=generic`, then deploys to GitHub Pages.

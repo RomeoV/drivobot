@@ -3,13 +3,13 @@ A tiny paint app: Cairo (strokes) and Luxor (the UI) draw into a buffer whose ch
 are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time once a second.
 Drag to paint, tap the red bar to clear. A stroke that closes on itself becomes a racetrack, and
 its racing line is planned live (RaceLine) on a thread of its own, so drawing never waits for a
-solve: SCP steps there, each sent back to the UI as a `Plan`, drawn, and printed on stdout.
+solve: one NLP solve (ExaModels + MadNLP) per job, sent back to the UI as a `Plan`, drawn, and printed on stdout.
 Settings (`Params`, immutable) are edited with HTML controls on the page: JSON over stdin/stdout, see `Page`.
 `jlpaint --png out.png` paints a scripted track, plans it, replans it with less grip, and writes a PNG (no framebuffer needed).
 """
 module JlPaint
 using Cairo, StaticArrays
-using RaceLine: RaceLine, Track, Planner, retarget!, positions, speeds, laptime
+using RaceLine: RaceLine, Track, NLPPlanner, retarget!, positions, speeds, laptime
 import Luxor as L
 import JSON
 const V2 = SVector{2,Float64}
@@ -108,7 +108,7 @@ end
 struct Job    # UI → planner: plan a new track, or (tr === nothing) replan with new params; or stop
     gen::Int; tr::Union{Nothing,Track}; prm::RaceLine.Params; stop::Bool
 end
-struct Plan   # planner → UI, after each SCP step
+struct Plan   # planner → UI, after each solve
     gen::Int; p::Vector{V2}; v::Vector{Float64}; lap::Float64
     iters::Int; ok::Bool; done::Bool; step_ns::UInt64; total_ns::UInt64
 end
@@ -119,10 +119,10 @@ function planner(jobs::Channel{Job}, plans::Channel{Plan})
             j = take!(jobs)
             t0, gen = time_ns(), j.gen
             tr = j.tr
-            pl = j.stop ? nothing : tr !== nothing ? Planner(tr, j.prm) : pl === nothing ? nothing : retarget!(pl, j.prm)
+            pl = j.stop ? nothing : tr !== nothing ? NLPPlanner(tr, j.prm) : pl === nothing ? nothing : retarget!(pl, j.prm)
             total = time_ns() - t0
         end
-        cur, t0 = pl::Planner{RaceLine.QDLDLKKT}, time_ns()
+        cur, t0 = pl::NLPPlanner, time_ns()
         ok = RaceLine.step!(cur)
         dt = time_ns() - t0
         total += dt

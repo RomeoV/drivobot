@@ -40,3 +40,16 @@ end
     @test pl.done && laptime(pl) <= T1 && pl.iters < steps + 10
     @test laptime(pl) ≈ laptime(solve!(Planner(demo_track(), Params(λ = 10.0, μg = 6.0)))) rtol = 0.02
 end
+
+@testset "NLP (ExaModels + MadNLP): the exact problem, at least as good as the SCP" begin
+    prm = Params(λ = 10.0)
+    nl, sc = NLPPlanner(demo_track(), prm), solve!(Planner(demo_track(), prm))
+    @test RaceLine.step!(nl) && nl.done
+    @test laptime(nl) <= laptime(sc) * (1 + 1e-3)
+    @test maximum(abs, nl.n) <= demo_track().w / 2 + 1e-6 && nl.θ[1] == 0
+    T0 = laptime(nl)
+    retarget!(nl, Params(λ = 10.0, μg = 6.0))
+    @test !nl.done && laptime(nl) > T0                 # the same line, rescaled to the new limit
+    @test RaceLine.step!(nl)
+    @test laptime(nl) ≈ laptime(solve!(Planner(demo_track(), Params(λ = 10.0, μg = 6.0)))) rtol = 0.02
+end

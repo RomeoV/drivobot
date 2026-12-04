@@ -1,0 +1,107 @@
+# The racing line as one nonlinear program, modeled in ExaModels and solved by MadNLP (MUMPS).
+# Unlike the SCP (RaceLine.jl), the centerline, the normal offset, the finite differences and
+# the nonconvex limits are written down as they are; the solver sees the exact problem.
+
+"""
+    raceline_model(tr, prm, θ0, n0, J0, s0)
+
+The minimum-jerk-plus-time line, started from the line (θ0, n0). As in the SCP, the objective
+is Σ‖D₃p‖²/(N J0) + λ s/s0 with s = T², so λ trades the same quantities in both.
+"""
+function raceline_model(tr::Track, prm::Params, θ0, n0, J0, s0)
+    N, K = prm.N, length(tr.a)
+    p0 = positions(tr, θ0, n0)
+    σ0 = exact(p0, prm)[2] / s0
+    cd = [centerline(tr, θ) for θ in θ0]
+    c = ExaCore(concrete = Val(true))
+    c, θ = add_var(c, N; start = θ0, lvar = [k == 1 ? 0.0 : -Inf for k in 1:N], uvar = [k == 1 ? 0.0 : Inf for k in 1:N])
+    c, n = add_var(c, N; start = n0, lvar = -tr.w / 2, uvar = tr.w / 2)
+    c, σ = add_var(c, 1; start = [σ0], lvar = 1e-3)           # s = T² = s0 σ
+    c, cx = add_var(c, N; start = [d[1][1] for d in cd]); c, cy = add_var(c, N; start = [d[1][2] for d in cd])
+    c, tx = add_var(c, N; start = [d[2][1] for d in cd]); c, ty = add_var(c, N; start = [d[2][2] for d in cd])
+    c, px = add_var(c, N; start = [q[1] for q in p0]);    c, py = add_var(c, N; start = [q[2] for q in p0])
+    # the centerline c(θ) and its tangent c'(θ): Fourier sums, one harmonic per term
+    h = [(k, j, 2π * j, tr.a[j][1], tr.a[j][2], tr.b[j][1], tr.b[j][2]) for k in 1:N for j in 1:K]
+    c, ccx = add_con(c, cx[k] - tr.a0[1] for k in 1:N); c, ccy = add_con(c, cy[k] - tr.a0[2] for k in 1:N)
+    c, ctx = add_con(c, tx[k] for k in 1:N);             c, cty = add_con(c, ty[k] for k in 1:N)
+    c, _ = add_con!(c, ccx, k => -(ax * cos(ω * θ[k]) + bx * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
+    c, _ = add_con!(c, ccy, k => -(ay * cos(ω * θ[k]) + by * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
+    c, _ = add_con!(c, ctx, k => -ω * (bx * cos(ω * θ[k]) - ax * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
+    c, _ = add_con!(c, cty, k => -ω * (by * cos(ω * θ[k]) - ay * sin(ω * θ[k])) for (k, j, ω, ax, ay, bx, by) in h)
+    # positions p = c + n N, N the unit normal
+    c, _ = add_con(c, px[k] - cx[k] + n[k] * ty[k] / sqrt(tx[k]^2 + ty[k]^2) for k in 1:N)
+    c, _ = add_con(c, py[k] - cy[k] - n[k] * tx[k] / sqrt(tx[k]^2 + ty[k]^2) for k in 1:N)
+    # periodic central differences: velocity, acceleration, jerk (per unit normalized time)
+    nb = [(k, mod1(k - 2, N), mod1(k - 1, N), mod1(k + 1, N), mod1(k + 2, N)) for k in 1:N]
+    vx(m, p) = N / 2 * (px[p] - px[m]); vy(m, p) = N / 2 * (py[p] - py[m])
+    ax(m, k, p) = N^2 * (px[m] - 2px[k] + px[p]); ay(m, k, p) = N^2 * (py[m] - 2py[k] + py[p])
+    s = s0 * σ[1]
+    # grip: ‖a‖ ≤ μg s;  drive/brake: -a_brake s ≤ v·a/‖v‖ ≤ a_drive s
+    c, _ = add_con(c, (ax(m, k, p)^2 + ay(m, k, p)^2) / (prm.μg * s0)^2 - σ[1]^2 for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    g(k, m, p) = (vx(m, p) * ax(m, k, p) + vy(m, p) * ay(m, k, p)) / sqrt(vx(m, p)^2 + vy(m, p)^2)
+    c, _ = add_con(c, g(k, m, p) / s0 - prm.a_drive * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    c, _ = add_con(c, -g(k, m, p) / s0 - prm.a_brake * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    # progress only forward, around once
+    c, _ = add_con(c, θ[q] - θ[k] + w for (k, q, w) in [(k, mod1(k + 1, N), Float64(k == N)) for k in 1:N]; lcon = 0.0, ucon = Inf)
+    # jerk Σ‖D₃p‖² / (N J₀) + λ σ
+    j3(q, m2, m, p, p2) = N^3 * (-0.5q[m2] + q[m] - q[p] + 0.5q[p2])
+    c, _ = add_obj(c, (j3(px, m2, m, p, p2)^2 + j3(py, m2, m, p, p2)^2) / (N * J0) / N for (k, m2, m, p, p2) in nb)
+    c, _ = add_obj(c, prm.λ * σ[1] for _ in 1:1)
+    return ExaModel(c), (; θ, n, σ)
+end
+
+"MadNLP with sparse callbacks and KKT system, MUMPS, every type fixed at compile time (for --trim)."
+function nlp_solver(m; tol = 1e-6, print_level = MadNLP.ERROR)
+    M = MadNLP
+    barrier = M.MonotoneUpdate(tol, 10.0)
+    opt = M.MadNLPOptions{Float64}(tol = tol, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
+                                   linear_solver = M.MumpsSolver, print_level = print_level, barrier = barrier)
+    options = (interior_point = opt, linear_solver = M.MumpsOptions(),
+               iterative_refinement = M.default_options(M.RichardsonIterator, tol),
+               logger = M.MadNLPLogger(print_level = print_level, file_print_level = print_level),
+               intermediate_callback = M.NoUserCallback())
+    return M.MadNLPSolver(m, options, M.SparseCallback, M.SparseKKTSystem, M.MumpsSolver, M.RichardsonIterator,
+                          M.InertiaAuto, M.ExactHessian, M.MakeParameter, M.EnforceEquality; barrier)
+end
+
+
+"""
+    NLPPlanner(tr, prm)
+
+The planner interface of `Planner`, on the NLP: one `step!` is one full MadNLP solve, warm-started
+from the current line, so a `retarget!` replans from there.
+"""
+mutable struct NLPPlanner <: AbstractPlanner
+    tr::Track; prm::Params
+    θ::Vector{Float64}; n::Vector{Float64}; s::Float64
+    J0::Float64; s0::Float64
+    iters::Int; done::Bool
+end
+
+function NLPPlanner(tr::Track, prm::Params = Params())
+    θ, _ = speed_profile(tr, prm)
+    n = zeros(prm.N)
+    J, s = exact(positions(tr, θ, n), prm)
+    return NLPPlanner(tr, prm, θ, n, s, J / prm.N, s, 0, false)
+end
+
+"One solve. Returns true if it converged; otherwise the line is kept."
+function step!(pl::NLPPlanner)
+    pl.done && return false
+    m, v = raceline_model(pl.tr, pl.prm, pl.θ, pl.n, pl.J0, pl.s0)
+    r = MadNLP.solve!(nlp_solver(m))
+    pl.iters += r.iter
+    pl.done = true
+    r.status in (MadNLP.SOLVE_SUCCEEDED, MadNLP.SOLVED_TO_ACCEPTABLE_LEVEL) || return false
+    pl.θ, pl.n = solution(r, v.θ), solution(r, v.n)
+    pl.s = pl.s0 * solution(r, v.σ)[1]
+    return true
+end
+
+function retarget!(pl::NLPPlanner, prm::Params)
+    prm.N == pl.prm.N || throw(ArgumentError("retarget!: N must not change"))
+    pl.prm = prm
+    pl.s = exact(positions(pl.tr, pl.θ, pl.n), prm)[2]
+    pl.iters, pl.done = 0, false
+    return pl
+end
