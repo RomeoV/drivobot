@@ -14,7 +14,7 @@ const server = http.createServer((q, s) => {
   const f = path.join(root, p); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
   const size = fs.statSync(f).size, m = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? "");
   const [a, b] = m ? [+m[1], m[2] ? +m[2] : size - 1] : [0, size - 1];
-  s.writeHead(m ? 206 : 200, { ...pages, "Content-Type": f.endsWith("js") ? "text/javascript" : f.endsWith("wasm") ? "application/wasm" : f.endsWith("html") ? "text/html" : "application/octet-stream", "Content-Length": b - a + 1, ETag: '"x"', ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }), ...(f.endsWith(".gz") && { "Content-Encoding": "gzip" }) });
+  s.writeHead(m ? 206 : 200, { ...pages, "Content-Type": f.endsWith("js") ? "text/javascript" : f.endsWith("wasm") ? "application/wasm" : f.endsWith("html") ? "text/html" : f.endsWith("css") ? "text/css" : "application/octet-stream", "Content-Length": b - a + 1, ETag: '"x"', ...(m && { "Content-Range": `bytes ${a}-${b}/${size}` }), ...(f.endsWith(".gz") && { "Content-Encoding": "gzip" }) });
   fs.createReadStream(f, { start: a, end: b }).pipe(s);
 }).listen(0);
 const b = await chromium.launch(), page = await b.newPage();

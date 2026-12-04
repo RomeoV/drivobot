@@ -8,7 +8,7 @@ import http from "node:http"; import fs from "node:fs"; import path from "node:p
 import * as pw from "playwright";
 
 const [root, shot = "e2e.png", query = ""] = process.argv.slice(2);
-const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm" };
 const flaky = +(process.env.E2E_FLAKY ?? 0);
 let served = 0, cut = 0;
 const server = http.createServer((q, s) => {
