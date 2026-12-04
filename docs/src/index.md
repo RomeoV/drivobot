@@ -6,9 +6,9 @@ WebAssembly, in your browser.
 
 **[Try it →](https://romeov.github.io/drivobot/)** (Chrome/Edge 137+, Firefox 153+, Safari 27+)
 
-| The app (one frame, as Julia draws it) | The page's controls |
+| On a phone (the CI browser test) | One frame, as Julia draws it |
 |:--:|:--:|
-| ![](assets/app.png) | ![](assets/controls.png) |
+| ![](assets/phone.png) | ![](assets/app.png) |
 
 The line is coloured by speed (blue slow, red fast). While the solver runs, each iterate is drawn:
 
@@ -35,4 +35,13 @@ RaceLine.step!(pl)                             # one MadNLP solve
 | [The SCP](@ref) | The earlier planner: one convex SOCP per step, in Clarabel |
 | [Objectives](@ref) | Lap time against jerk, acceleration, curvature or energy |
 | [What racing teams use](@ref) | Minimum-lap-time optimal control, and how this compares |
+| [Convex vs NLP](@ref) | Clarabel's SCP against MadNLP's NLP |
+| [Performance](@ref) | The non-trivial optimizations, measured |
 | [Trimming and vendored patches](@ref) | What it took to compile all of it with `--trim` |
+
+Built on **[JuliaC](https://github.com/JuliaLang/JuliaC.jl)** (`--trim`), checked by
+**[JET](https://github.com/aviatesk/JET.jl)**, and run by **[unkernel](https://github.com/pithings/unkernel)**;
+solved by [ExaModels](https://github.com/exanauts/ExaModels.jl), [MadNLP](https://github.com/MadNLP/MadNLP.jl)
+and [Clarabel](https://github.com/oxfordcontrol/Clarabel.jl); drawn by [Cairo](https://github.com/JuliaGraphics/Cairo.jl)
+and [Luxor](https://github.com/JuliaGraphics/Luxor.jl). Every image in these docs is drawn by `docs/figures.jl` when
+they're built.

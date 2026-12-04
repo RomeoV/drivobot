@@ -36,9 +36,4 @@ Each patch is its own commit on the unmodified source.
 | Clarabel 0.11.1 | cut down for `--trim`: concrete solver type, only zero/nonnegative/second-order cones |
 | QDLDL 0.4.1 | concrete `RefValue` fields |
 
-## No BLAS
-
-MadNLP needs BLAS only for MUMPS and dense KKT systems; with LDLFactorizations on sparse ones, it
-needs none, but loading it pulled in libblastrampoline and two OpenBLAS builds. The patches defer
-all of it to first use, and the image check (`tools/mkimage.py` traces what's loaded) drops them.
-
+Getting rid of BLAS, and the rest of the image slimming: [Tech stack](@ref).

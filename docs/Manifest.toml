@@ -1,9 +1,9 @@
 # This file is machine-generated - editing it directly is not advised
 
-environment_id = "d24c1778-7bd8-40aa-85be-87897d22c0f8"  # generated
+environment_id = "ebc652f4-0199-4961-93f2-aad0863dddca"  # generated
 julia_version = "1.14.0-beta2"
 manifest_format = "2.2"
-project_hash = "b8e669197f7467326940d7163c55d637f4b5c10c"
+project_hash = "ce206172e8329ca6668418abfd87e4c5092e683e"
 
 [[deps.AMD]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse_jll"]
@@ -69,6 +69,35 @@ version = "1.11.0"
     [deps.Base64.syntax]
     julia_version = "1.14.0"
 
+[[deps.Bzip2_jll]]
+deps = ["Artifacts", "LazyJLLWrappers", "Libdl"]
+git-tree-sha1 = "4d0b66ab0ba8ed6fccfd82631775b22fc1f6823a"
+registries = "General"
+uuid = "6e34b625-4abd-537c-b88f-471c36dfa7a0"
+version = "1.0.10"
+
+    [deps.Bzip2_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Cairo]]
+deps = ["Cairo_jll", "Colors", "Glib_jll", "Graphics", "Libdl", "Pango_jll"]
+path = "../vendor/Cairo.jl"
+uuid = "159f3aea-2a34-519c-b102-8c37f9878175"
+version = "1.1.1"
+
+    [deps.Cairo.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Cairo_jll]]
+deps = ["Artifacts", "Bzip2_jll", "CompilerSupportLibraries_jll", "Fontconfig_jll", "FreeType2_jll", "Glib_jll", "JLLWrappers", "Libdl", "Pixman_jll", "Xorg_libXext_jll", "Xorg_libXrender_jll", "Zlib_jll", "libpng_jll"]
+git-tree-sha1 = "0cfb779e24fdced77a05df1dbe99200821a9f563"
+registries = "General"
+uuid = "83423d85-b0ee-5818-9007-b63ccbeb887a"
+version = "1.18.8+1"
+
+    [deps.Cairo_jll.syntax]
+    julia_version = "1.6.0"
+
 [[deps.Clarabel]]
 deps = ["LinearAlgebra", "QDLDL", "SparseArrays", "StaticArrays"]
 path = "../vendor/Clarabel.jl"
@@ -87,6 +116,30 @@ version = "0.7.9"
 
     [deps.CodecZlib.syntax]
     julia_version = "1.6.0"
+
+[[deps.ColorTypes]]
+deps = ["FixedPointNumbers", "Random"]
+git-tree-sha1 = "af523e59de94de05b9b367a2ca4d63233aacd222"
+registries = "General"
+uuid = "3da002f7-5984-5a60-b8a6-cbb66c0b333f"
+version = "0.12.5"
+weakdeps = ["StyledStrings"]
+
+    [deps.ColorTypes.extensions]
+    StyledStringsExt = "StyledStrings"
+
+    [deps.ColorTypes.syntax]
+    julia_version = "1.0.0"
+
+[[deps.Colors]]
+deps = ["ColorTypes", "FixedPointNumbers", "LinearAlgebra", "Reexport"]
+git-tree-sha1 = "0737a3e59f9d94957f5b177fa2ca40901636b85b"
+registries = "General"
+uuid = "5ae59095-9a9b-59fe-a467-6f913c188581"
+version = "0.13.4"
+
+    [deps.Colors.syntax]
+    julia_version = "1.0.0"
 
 [[deps.CompilerSupportLibraries_jll]]
 deps = ["Artifacts", "Libdl"]
@@ -113,6 +166,16 @@ version = "1.16.0"
 
     [deps.DataAPI.syntax]
     julia_version = "1.0.0"
+
+[[deps.DataStructures]]
+deps = ["OrderedCollections"]
+git-tree-sha1 = "50fc132ca085b05b7e09fe54447adc179c96df41"
+registries = "General"
+uuid = "864edb3b-99cc-5e75-8d2d-829cb0a9cfe8"
+version = "0.19.7"
+
+    [deps.DataStructures.syntax]
+    julia_version = "1.6.0"
 
 [[deps.DataValueInterfaces]]
 git-tree-sha1 = "bfc1187b79289637fa0ef6d4436ebdfe6905cbd6"
@@ -218,12 +281,84 @@ version = "0.3.2"
     [deps.FastClosures.syntax]
     julia_version = "1.0.0"
 
+[[deps.FileIO]]
+deps = ["Pkg", "Requires", "UUIDs"]
+git-tree-sha1 = "6621fef488e496356c9c9625d0562c12a6070819"
+registries = "General"
+uuid = "5789e2e9-d7fb-5bc7-8068-2c6fae9b9549"
+version = "1.20.0"
+
+    [deps.FileIO.extensions]
+    HTTPExt = "HTTP"
+
+    [deps.FileIO.syntax]
+    julia_version = "1.6.0"
+
+    [deps.FileIO.weakdeps]
+    HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+
 [[deps.FileWatching]]
 uuid = "7b1f6079-737a-58dc-b8bc-7a2ca5c1b5ee"
 version = "1.11.0"
 
     [deps.FileWatching.syntax]
     julia_version = "1.14.0"
+
+[[deps.FixedPointNumbers]]
+deps = ["Random"]
+git-tree-sha1 = "c4ebbf6271b2ea446fd618a2a47eea7254a4e94b"
+registries = "General"
+uuid = "53c48c17-4a7d-5ca2-90c5-79b7896eea93"
+version = "0.9.3"
+
+    [deps.FixedPointNumbers.extensions]
+    FixedPointNumbersStatisticsExt = "Statistics"
+
+    [deps.FixedPointNumbers.syntax]
+    julia_version = "1.0.0"
+
+    [deps.FixedPointNumbers.weakdeps]
+    Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
+[[deps.Fontconfig_jll]]
+deps = ["Artifacts", "Bzip2_jll", "Expat_jll", "FreeType2_jll", "JLLWrappers", "Libdl", "Libuuid_jll", "Zlib_jll"]
+git-tree-sha1 = "8de1957ed91ce3a9b03882a5759c151929a9aa06"
+registries = "General"
+uuid = "a3f928ae-7b40-5064-980b-68af3947d34b"
+version = "2.18.4+0"
+
+    [deps.Fontconfig_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.FreeType2_jll]]
+deps = ["Artifacts", "Bzip2_jll", "JLLWrappers", "Libdl", "Zlib_jll"]
+git-tree-sha1 = "d95a7a3a7e0f2fffc6291bd33035830aab01310b"
+registries = "General"
+uuid = "d7e528f0-a631-5988-bf34-fe36492bcfd7"
+version = "2.15.0+0"
+
+    [deps.FreeType2_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.FriBidi_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "e894be022a2eba58463939f1bf1f7f7006f27f52"
+registries = "General"
+uuid = "559328eb-81f9-559d-9380-de523a88c83c"
+version = "1.0.19+0"
+
+    [deps.FriBidi_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.GettextRuntime_jll]]
+deps = ["Artifacts", "CompilerSupportLibraries_jll", "JLLWrappers", "Libdl", "Libiconv_jll"]
+git-tree-sha1 = "45288942190db7c5f760f59c04495064eedf9340"
+registries = "General"
+uuid = "b0724c58-0f36-5564-988d-3bb0596ebc4a"
+version = "0.22.4+0"
+
+    [deps.GettextRuntime_jll.syntax]
+    julia_version = "1.6.0"
 
 [[deps.Git]]
 deps = ["Git_LFS_jll", "Git_jll", "JLLWrappers", "NetworkOptions", "OpenSSH_jll"]
@@ -255,6 +390,46 @@ version = "2.56.0+0"
     [deps.Git_jll.syntax]
     julia_version = "1.6.0"
 
+[[deps.Glib_jll]]
+deps = ["Artifacts", "GettextRuntime_jll", "JLLWrappers", "Libdl", "Libffi_jll", "Libiconv_jll", "Libmount_jll", "PCRE2_jll", "Zlib_jll"]
+git-tree-sha1 = "1638fea231fe18a947dcbf007ce4975ffd2ef3aa"
+registries = "General"
+uuid = "7746bdde-850d-59dc-9ae8-88ece973131d"
+version = "2.90.2+0"
+
+    [deps.Glib_jll.syntax]
+    julia_version = "1.10.0"
+
+[[deps.Graphics]]
+deps = ["Colors", "LinearAlgebra", "NaNMath"]
+git-tree-sha1 = "a641238db938fff9b2f60d08ed9030387daf428c"
+registries = "General"
+uuid = "a2bd30eb-e257-5431-a919-1863eab51364"
+version = "1.1.3"
+
+    [deps.Graphics.syntax]
+    julia_version = "1.0.0"
+
+[[deps.Graphite2_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "69ffb934a5c5b7e086a0b4fee3427db2556fba6e"
+registries = "General"
+uuid = "3b182d85-2403-5c21-9c21-1e1f0cc25472"
+version = "1.3.16+0"
+
+    [deps.Graphite2_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.HarfBuzz_jll]]
+deps = ["Artifacts", "Cairo_jll", "Fontconfig_jll", "FreeType2_jll", "Glib_jll", "Graphite2_jll", "JLLWrappers", "Libdl", "Libffi_jll"]
+git-tree-sha1 = "3373195b17beba7ccc1c82f00db9859e82f74c6b"
+registries = "General"
+uuid = "2e76f6c2-a576-52d4-95c1-20adfe4de566"
+version = "100.15002.0+0"
+
+    [deps.HarfBuzz_jll.syntax]
+    julia_version = "1.6.0"
+
 [[deps.IOCapture]]
 deps = ["Logging", "Random"]
 git-tree-sha1 = "0ee181ec08df7d7c911901ea38baf16f755114dc"
@@ -284,8 +459,7 @@ version = "1.0.0"
 
 [[deps.JLLWrappers]]
 deps = ["Artifacts", "Preferences"]
-git-tree-sha1 = "7204148362dafe5fe6a273f855b8ccbe4df8173e"
-registries = "General"
+path = "../vendor/JLLWrappers.jl"
 uuid = "692b3bcd-3c85-4b1f-b108-f13ce0eb3210"
 version = "1.8.0"
 
@@ -310,6 +484,15 @@ version = "1.13.4"
     ArrowTypes = "31f734f8-188a-4ce0-8406-c8a06bd891cd"
     Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
 
+[[deps.JlPaint]]
+deps = ["Cairo", "JLLWrappers", "JSON", "LazyJLLWrappers", "Luxor", "OpenBLAS32_jll", "RaceLine", "StaticArrays"]
+path = "../app"
+uuid = "091f2355-f6c2-4e84-9582-51f0afb11827"
+version = "0.1.0"
+
+    [deps.JlPaint.syntax]
+    julia_version = "1.13.0"
+
 [[deps.JuliaSyntaxHighlighting]]
 deps = ["StyledStrings"]
 uuid = "ac6e5ff7-fb65-4e79-a425-ec3bc9c03011"
@@ -326,6 +509,16 @@ uuid = "40e66cde-538c-5869-a4ad-c39174c6795b"
 version = "0.10.2"
 
     [deps.LDLFactorizations.syntax]
+    julia_version = "1.6.0"
+
+[[deps.LLVMOpenMP_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "e5b100780d4d30d63b4618d7930d48af409c1772"
+registries = "General"
+uuid = "1d63c593-3942-5779-bab2-d838dc0a180e"
+version = "23.1.1+0"
+
+    [deps.LLVMOpenMP_jll.syntax]
     julia_version = "1.6.0"
 
 [[deps.LaTeXStrings]]
@@ -348,8 +541,7 @@ version = "1.3.0"
 
 [[deps.LazyJLLWrappers]]
 deps = ["Artifacts", "Libdl", "Pkg", "Preferences", "TOML"]
-git-tree-sha1 = "4753919f2a12d14862eab9e4e4cfa2ed08af48d3"
-registries = "General"
+path = "../vendor/LazyJLLWrappers.jl"
 uuid = "21706172-204c-4d4f-5420-656854206f44"
 version = "1.2.7"
 
@@ -403,6 +595,16 @@ version = "1.11.0"
     [deps.Libdl.syntax]
     julia_version = "1.14.0"
 
+[[deps.Libffi_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "c8da7e6a91781c41a863611c7e966098d783c57a"
+registries = "General"
+uuid = "e9f186c6-92d2-5b65-8a66-fee21dc1b490"
+version = "3.4.7+0"
+
+    [deps.Libffi_jll.syntax]
+    julia_version = "1.6.0"
+
 [[deps.Libiconv_jll]]
 deps = ["Artifacts", "LazyJLLWrappers", "Libdl"]
 git-tree-sha1 = "7b395350a0ba7cf31fd533af9f59ebc8eb144e08"
@@ -411,6 +613,26 @@ uuid = "94ce4f54-9a6c-5748-9c1c-f9c7231a4531"
 version = "1.18.1"
 
     [deps.Libiconv_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Libmount_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "b8a91037379e1fd661e9b5ff3d7a770424b1f9f2"
+registries = "General"
+uuid = "4b2f31a3-9ecc-558c-b454-b3730dcb73e9"
+version = "2.42.4+0"
+
+    [deps.Libmount_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Libuuid_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "9e887184f306b28dbfcff88cefbb0ec80f1aa9e0"
+registries = "General"
+uuid = "38a345b3-de98-5d2b-a5d3-14cd9215e700"
+version = "2.42.4+0"
+
+    [deps.Libuuid_jll.syntax]
     julia_version = "1.6.0"
 
 [[deps.LinearAlgebra]]
@@ -457,6 +679,28 @@ version = "1.11.0"
 
     [deps.Logging.syntax]
     julia_version = "1.14.0"
+
+[[deps.Luxor]]
+deps = ["Base64", "Cairo", "Colors", "DataStructures", "Dates", "FileIO", "PolygonAlgorithms", "PrecompileTools", "Random"]
+path = "../vendor/Luxor.jl"
+uuid = "ae8d54c2-7ccd-5906-9d76-62fc9837b5bc"
+version = "4.6.0"
+
+    [deps.Luxor.extensions]
+    LuxorExtFFMPEG = "FFMPEG"
+    LuxorExtLatex = ["LaTeXStrings", "MathTeXEngine"]
+    LuxorExtRsvg = "Rsvg"
+    LuxorExtTypstry = ["Typstry"]
+
+    [deps.Luxor.syntax]
+    julia_version = "1.9.0"
+
+    [deps.Luxor.weakdeps]
+    FFMPEG = "c87230d0-a227-11e9-1b43-d7ebe4e7570a"
+    LaTeXStrings = "b964fa9f-0449-5b57-a5c2-d3ea65f4040f"
+    MathTeXEngine = "0a4f8689-d25c-4efe-a92b-7142dfc1aa53"
+    Rsvg = "c4c386cf-5103-5370-be45-f3a111cca3b8"
+    Typstry = "f0ed7684-a786-439e-b1e3-3b82803b501e"
 
 [[deps.METIS_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -536,6 +780,16 @@ version = "0.21.12"
     [deps.NLPModels.syntax]
     julia_version = "1.10.0"
 
+[[deps.NaNMath]]
+deps = ["OpenLibm_jll"]
+git-tree-sha1 = "676c0f1c1c34224d6869675047a54b42fdc7b8c5"
+registries = "General"
+uuid = "77ba4419-2d1f-58cd-9bb1-8ffee604a2e3"
+version = "1.1.5"
+
+    [deps.NaNMath.syntax]
+    julia_version = "1.10.0"
+
 [[deps.NetworkOptions]]
 uuid = "ca575930-c2e3-43a9-ace4-1e988b2c1908"
 version = "1.3.0"
@@ -559,6 +813,14 @@ version = "0.3.34+1"
 
     [deps.OpenBLAS_jll.syntax]
     julia_version = "1.11.0"
+
+[[deps.OpenLibm_jll]]
+deps = ["Artifacts", "CompilerSupportLibraries_jll", "Libdl"]
+uuid = "05823500-19ac-5b8b-9628-191a04bc5112"
+version = "0.8.8+0"
+
+    [deps.OpenLibm_jll.syntax]
+    julia_version = "1.0.0"
 
 [[deps.OpenSSH_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "OpenSSL_jll", "Zlib_jll"]
@@ -595,6 +857,16 @@ version = "10.49.1+0"
     [deps.PCRE2_jll.syntax]
     julia_version = "1.6.0"
 
+[[deps.Pango_jll]]
+deps = ["Artifacts", "Cairo_jll", "Fontconfig_jll", "FreeType2_jll", "FriBidi_jll", "Glib_jll", "HarfBuzz_jll", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "1912a9f1b9ca55005b03ba075f8e19993583e237"
+registries = "General"
+uuid = "36c8627f-9965-5494-a995-c6b170f724f3"
+version = "1.58.2+0"
+
+    [deps.Pango_jll.syntax]
+    julia_version = "1.6.0"
+
 [[deps.Parsers]]
 deps = ["Dates", "PrecompileTools"]
 git-tree-sha1 = "e5ae52d1f4f19a9591d615cb0f1ef8d415b40933"
@@ -604,6 +876,16 @@ version = "3.0.6"
 
     [deps.Parsers.syntax]
     julia_version = "1.10.0"
+
+[[deps.Pixman_jll]]
+deps = ["Artifacts", "CompilerSupportLibraries_jll", "JLLWrappers", "LLVMOpenMP_jll", "Libdl"]
+git-tree-sha1 = "e4a6721aa89e62e5d4217c0b21bd714263779dda"
+registries = "General"
+uuid = "30392449-352a-5448-841d-b1acce4e97dc"
+version = "0.46.4+0"
+
+    [deps.Pixman_jll.syntax]
+    julia_version = "1.6.0"
 
 [[deps.Pkg]]
 deps = ["ArgTools", "Artifacts", "Dates", "Downloads", "FileWatching", "LibGit2", "Libdl", "Logging", "Markdown", "Mmap", "Printf", "Random", "SHA", "Serialization", "TOML", "Tar", "UUIDs", "Zstd_jll", "libpicosat_jll", "p7zip_jll"]
@@ -616,6 +898,15 @@ weakdeps = ["REPL"]
 
     [deps.Pkg.syntax]
     julia_version = "1.12.0"
+
+[[deps.PolygonAlgorithms]]
+git-tree-sha1 = "2e3b189cf5723f227905298d7e95e1fed0706c45"
+registries = "General"
+uuid = "32a0d02f-32d9-4438-b5ed-3a2932b48f96"
+version = "0.5.0"
+
+    [deps.PolygonAlgorithms.syntax]
+    julia_version = "1.8.0"
 
 [[deps.PrecompileTools]]
 deps = ["Preferences"]
@@ -717,6 +1008,16 @@ version = "0.1.0"
 
     [deps.RegistryInstances.syntax]
     julia_version = "1.6.0"
+
+[[deps.Requires]]
+deps = ["UUIDs"]
+git-tree-sha1 = "62389eeff14780bfe55195b7204c0d8738436d64"
+registries = "General"
+uuid = "ae029012-a4dd-5104-9daa-d747884805df"
+version = "1.3.1"
+
+    [deps.Requires.syntax]
+    julia_version = "0.7.0"
 
 [[deps.SHA]]
 uuid = "ea8e919c-243c-51af-8825-aaa63cd721ce"
@@ -939,6 +1240,76 @@ version = "1.11.0"
     [deps.Unicode.syntax]
     julia_version = "1.14.0"
 
+[[deps.Xorg_libX11_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxcb_jll", "Xorg_xtrans_jll"]
+git-tree-sha1 = "e975c358830aa5e4b102417c6a966d2a0bdc1940"
+registries = "General"
+uuid = "4f6342f7-b3d2-589e-9d20-edeb45f2b2bc"
+version = "1.8.14+1"
+
+    [deps.Xorg_libX11_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Xorg_libXau_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "aa1261ebbac3ccc8d16558ae6799524c450ed16b"
+registries = "General"
+uuid = "0c0b7dd1-d40b-584c-a123-a41640f87eec"
+version = "1.0.13+0"
+
+    [deps.Xorg_libXau_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Xorg_libXdmcp_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "52858d64353db33a56e13c341d7bf44cd0d7b309"
+registries = "General"
+uuid = "a3789734-cfe1-5b06-b2d0-1dd0d9d62d05"
+version = "1.1.6+0"
+
+    [deps.Xorg_libXdmcp_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Xorg_libXext_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libX11_jll"]
+git-tree-sha1 = "1a4a26870bf1e5d26cd585e38038d399d7e65706"
+registries = "General"
+uuid = "1082639a-0dae-5f34-9b06-72781eeb8cb3"
+version = "1.3.8+0"
+
+    [deps.Xorg_libXext_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Xorg_libXrender_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libX11_jll"]
+git-tree-sha1 = "a54cf54677c9f6eac0d97e9d757c233b56bc21b9"
+registries = "General"
+uuid = "ea2f1a96-1ddc-540d-b46f-429655e07cfa"
+version = "0.9.13+0"
+
+    [deps.Xorg_libXrender_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Xorg_libxcb_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libXau_jll", "Xorg_libXdmcp_jll"]
+git-tree-sha1 = "bfcaf7ec088eaba362093393fe11aa141fa15422"
+registries = "General"
+uuid = "c7cfdc94-dc32-55de-ac96-5a1b8d977c5b"
+version = "1.17.1+0"
+
+    [deps.Xorg_libxcb_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Xorg_xtrans_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl"]
+git-tree-sha1 = "a63799ff68005991f9d9491b6e95bd3478d783cb"
+registries = "General"
+uuid = "c5fb5394-a638-5e4d-96e5-b29de1b5cf10"
+version = "1.6.0+0"
+
+    [deps.Xorg_xtrans_jll.syntax]
+    julia_version = "1.6.0"
+
 [[deps.Zlib_jll]]
 deps = ["Libdl"]
 uuid = "83775a58-1f1d-513f-b197-d71354ab007a"
@@ -969,6 +1340,16 @@ uuid = "6b231c3b-13f8-5ced-86ae-8860c7f75d86"
 version = "965.0.3+0"
 
     [deps.libpicosat_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.libpng_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl", "Zlib_jll"]
+git-tree-sha1 = "1fcd6cf05d23adab0b5ffc496d020537215751dc"
+registries = "General"
+uuid = "b53b4c65-9356-5827-b1ea-8c7a1a84506f"
+version = "1.6.59+1"
+
+    [deps.libpng_jll.syntax]
     julia_version = "1.6.0"
 
 [[deps.nghttp2_jll]]

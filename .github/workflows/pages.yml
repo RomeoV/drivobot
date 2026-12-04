@@ -36,11 +36,6 @@ jobs:
         with: { node-version: 24 }
       - name: Site
         run: web/build.sh jlpaint.img site
-      - name: Docs (Documenter; served under /docs/)
-        run: |
-          julia --project=docs -e 'using Pkg; Pkg.instantiate()'
-          julia --project=docs docs/make.jl
-          cp -r docs/build site/docs && test -f site/docs/index.html
       - uses: actions/cache@v6   # the browser for the tests, per Playwright version
         with:
           path: ~/.cache/ms-playwright
@@ -64,6 +59,11 @@ jobs:
           wait $d || s=1; wait $e || echo "Firefox on the live site: FAILED (report only)"
           for f in e2e-worker.log e2e-inline.log e2e-flaky.log e2e-upgrade.log e2e-firefox.log e2e-firefox-live.log; do echo "== $f"; cat $f; done
           exit $s
+      - name: Docs (Documenter, under /docs/; images drawn from the code, and the browser test's screenshot)
+        run: |
+          julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+          julia --project=docs docs/make.jl
+          cp -r docs/build site/docs && test -f site/docs/index.html
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: "*.png" }

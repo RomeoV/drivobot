@@ -1,9 +1,10 @@
-# The docs' figures, drawn with Cairo; run from the repository root (commit the results):
-#     julia --project=app docs/figures.jl
+# The docs' figures, drawn from the code by docs/make.jl before Documenter runs (nothing is committed:
+# each image is what this file makes of the current code). Alone: julia --project=docs docs/figures.jl
 using Cairo, RaceLine, StaticArrays, LinearAlgebra
+import JlPaint
 const R = RaceLine
 const V2 = SVector{2,Float64}
-const OUT = joinpath(@__DIR__, "src", "assets")
+const OUT = mkpath(joinpath(@__DIR__, "src", "assets"))
 include(joinpath(@__DIR__, "..", "raceline", "test", "demo.jl"))   # demo_track, demo_points
 
 # A track with long straights and hairpins: the objectives differ most there.
@@ -129,4 +130,57 @@ let tr = hairpin(), pl = solved(tr, Params()), a = (positions(pl), speeds(pl), l
     lo, hi = extrema(vcat(a[2], b[2]))
     panels("replan.png", tr, [("μg = $g: $(round(x[3], digits = 2)) s, $(x[4]) iterations", (c, px) -> speedline(c, px, x[1], x[2]; lo, hi))
                               for (g, x) in ((9.81, a), (5.0, b))])
+end
+
+# 7. The app itself: one frame as JlPaint draws it (its --png mode: a scripted track, every
+#    objective, then less grip), and the phone screenshot of the CI browser test, if there is one.
+JlPaint.run_png(joinpath(OUT, "app.png")); println("wrote app.png")
+let shot = get(ENV, "E2E_SHOT", joinpath(@__DIR__, "..", "e2e-replanned.png"))   # web/e2e.mjs: Chromium as a Pixel 7
+    cp(isfile(shot) ? shot : joinpath(OUT, "app.png"), joinpath(OUT, "phone.png"); force = true)
+    println(isfile(shot) ? "copied the browser test's screenshot" : "no browser test screenshot ($shot): phone.png is the app's frame")
+end
+
+"Horizontal bars: (label, value, color) on one scale, with a title."
+function bars(file, title, rows; unit = "ms", w = 900)
+    h = 60 + 44length(rows); s = CairoRGBSurface(w, h); c = CairoContext(s); set_source_rgb(c, BG...); paint(c)
+    set_font_size(c, 16); set_source_rgb(c, FG...); move_to(c, 20, 30); show_text(c, title)
+    m = maximum(r[2] for r in rows)
+    for (i, (label, v, rgb)) in enumerate(rows)
+        y = 50 + 44(i - 1)
+        set_source_rgb(c, rgb...); rectangle(c, 250, y, (w - 380) * v / m, 30); fill(c)
+        set_source_rgb(c, FG...); set_font_size(c, 15)
+        move_to(c, 20, y + 20); show_text(c, label); move_to(c, 260 + (w - 380) * v / m, y + 20); show_text(c, "$(round(v, digits = 1)) $unit")
+    end
+    write_to_png(s, joinpath(OUT, file)); println("wrote ", file)
+end
+
+# 8. Where one solve's time goes (MadNLP's counters; measured when the docs are built).
+let tr = hairpin(); solved(tr, Params())   # compiled
+    pl = solved(tr, Params()); cnt = pl.solver.cnt
+    ev, ls, tot = 1000cnt.eval_function_time, 1000cnt.linear_solver_time, 1000cnt.total_time
+    bars("time.png", "one solve, $(pl.iters) iterations, native ($(Sys.ARCH))", [
+        ("model evaluations", ev, (0.9, 0.7, 0.2)), ("linear solver (LDLᵀ)", ls, (0.3, 0.7, 1.0)),
+        ("the rest (MadNLP)", tot - ev - ls, (0.5, 0.5, 0.55)), ("total", tot, (0.85, 0.85, 0.85))])
+end
+
+# 9. SCP vs NLP: the exact objective (the SCP's) after each iteration, on the demo track.
+let tr = demo_track(), prm = Params(λ = 10.0), sc = Planner(tr, prm)
+    f(θ, n) = R.objective(sc, R.exact(R.positions(tr, θ, n), prm)...)
+    scp = [sc.f]; while !sc.done; R.step!(sc); push!(scp, sc.f); end
+    nlp = Float64[]; nl = NLPPlanner(tr, prm; progress = (θ, n, s) -> (push!(nlp, f(collect(θ), collect(n))); true)); R.step!(nl)
+    best = min(minimum(scp), minimum(nlp))
+    s = CairoRGBSurface(900, 380); c = CairoContext(s); set_source_rgb(c, BG...); paint(c)
+    K = max(length(scp), length(nlp)); X(k) = 70 + 800 * k / K; Y(e) = 340 - 300 * (log10(e) + 4) / 5   # relative gap 1e-4 … 10
+    set_font_size(c, 14)
+    for e in (1e-4, 1e-3, 1e-2, 1e-1, 1.0, 10.0)
+        set_source_rgb(c, GREY...); set_line_width(c, 1); move_to(c, X(0), Y(e)); line_to(c, X(K), Y(e)); stroke(c)
+        set_source_rgb(c, FG...); move_to(c, 10, Y(e) + 5); show_text(c, string(e))
+    end
+    for (v, rgb, name, i) in ((scp, (1.0, 0.4, 0.4), "SCP (Clarabel), one SOCP per step", 0), (nlp, (0.3, 0.7, 1.0), "NLP (MadNLP), one iteration per step", 1))
+        set_source_rgb(c, rgb...); set_line_width(c, 2.5)
+        for (k, x) in enumerate(v); g = clamp((x - best) / best, 1e-4, 10); k == 1 ? move_to(c, X(0), Y(g)) : line_to(c, X(k - 1), Y(g)); end
+        stroke(c); move_to(c, 90 + 380i, 25); show_text(c, "— " * name)
+    end
+    set_source_rgb(c, FG...); move_to(c, 560, 370); show_text(c, "relative gap to the best objective, per step")
+    write_to_png(s, joinpath(OUT, "convergence.png")); println("wrote convergence.png")
 end

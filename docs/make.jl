@@ -2,6 +2,8 @@
 #     julia --project=docs docs/make.jl
 using Documenter, RaceLine
 
+include(joinpath(@__DIR__, "figures.jl"))   # every image, from the code, into src/assets
+
 makedocs(
     sitename = "drivobot", modules = [RaceLine], remotes = nothing, checkdocs = :none,
     format = Documenter.HTML(prettyurls = true, edit_link = nothing, repolink = "https://github.com/RomeoV/drivobot",
@@ -14,8 +16,10 @@ makedocs(
             "The NLP" => "formulations/nlp.md",
             "The SCP" => "formulations/scp.md",
             "Objectives" => "formulations/objectives.md",
+            "Convex vs NLP" => "formulations/convex.md",
             "What racing teams use" => "formulations/racing.md",
         ],
+        "Performance" => "performance.md",
         "Trimming and vendored patches" => "trimming.md",
         "API" => "api.md",
     ])

@@ -1,10 +1,20 @@
 [deps]
+Cairo = "159f3aea-2a34-519c-b102-8c37f9878175"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+JLLWrappers = "692b3bcd-3c85-4b1f-b108-f13ce0eb3210"
+JlPaint = "091f2355-f6c2-4e84-9582-51f0afb11827"
+LazyJLLWrappers = "21706172-204c-4d4f-5420-656854206f44"
+Luxor = "ae8d54c2-7ccd-5906-9d76-62fc9837b5bc"
 OpenBLAS32_jll = "656ef2d0-ae68-5445-9ca0-591084a874a2"
 RaceLine = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [sources]
+Cairo = {path = "../vendor/Cairo.jl"}
+JLLWrappers = {path = "../vendor/JLLWrappers.jl"}
+JlPaint = {path = "../app"}
+LazyJLLWrappers = {path = "../vendor/LazyJLLWrappers.jl"}
+Luxor = {path = "../vendor/Luxor.jl"}
 OpenBLAS32_jll = {path = "../vendor/OpenBLAS32_jll.jl"}
 RaceLine = {path = "../raceline"}
 
