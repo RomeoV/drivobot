@@ -100,20 +100,19 @@ setInterval(() => {
 // line (JSON.parse(line, Params) on the other end); the button sends the line `clear`.
 const stdin = app.stdin.getWriter();
 const send = (line) => stdin.write(line + "\n").catch(fail);
-function controls({ params, ui }) {
+function controls({ params, ui }) {   // one <form>: its FormData are the params
   const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  const update = () => send(JSON.stringify(params));
-  document.getElementById("controls").replaceChildren(...Object.entries(ui).map(([name, { label, options, min, max }]) => {
-    if (options) {   // a dropdown
-      const input = el("select", { id: name, onchange: () => { params[name] = input.value; update(); } }, ...options.map((o) => el("option", { value: o }, o)));
-      input.value = params[name];
-      return el("label", { className: "field" }, el("span", {}, label), input);
-    }
-    const out = el("output", { htmlFor: name }), show = () => out.value = (+params[name]).toPrecision(3);   // a slider and its value
-    const input = el("input", { type: "range", id: name, min, max, step: "any", value: params[name], oninput: () => { params[name] = +input.value; show(); update(); } });
-    show();
-    return el("label", { className: "field" }, el("span", {}, `${label} `, out), input);
-  }), el("button", { id: "clear", onclick: () => send("clear") }, "Clear"));
+  const form = document.getElementById("controls");
+  form.replaceChildren(...Object.entries(ui).map(([name, { label, options, min, max }]) => el("label", { className: "field" },
+    ...(options ? [el("span", {}, label), el("select", { name, id: name }, ...options.map((o) => el("option", { value: o, selected: o === params[name] }, o)))]
+                : [el("span", {}, `${label} `, el("output", { name: `${name}-value`, value: (+params[name]).toPrecision(3) })),
+                   el("input", { type: "range", name, id: name, min, max, step: "any", value: params[name] })]))),
+    el("button", { id: "clear", type: "button", onclick: () => send("clear") }, "Clear"));
+  form.oninput = () => {   // (a select fires input too)
+    for (const [k, v] of new FormData(form)) if (k in params) params[k] = typeof params[k] === "number" ? +v : v;
+    for (const k in params) if (form.elements[`${k}-value`]) form.elements[`${k}-value`].value = (+params[k]).toPrecision(3);
+    send(JSON.stringify(params));
+  };
 }
 (async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })().catch(fail);
 app.ended.then((e) => { exited = true; log(`App exited after ${secs()} s (${JSON.stringify(e)}): ${errors}`); }, fail);
