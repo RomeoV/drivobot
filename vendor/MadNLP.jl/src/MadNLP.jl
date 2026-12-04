@@ -2,6 +2,7 @@ module MadNLP
 
 import Pkg.TOML: parsefile
 import Printf: @sprintf
+import CliqueTrees
 import LinearAlgebra
 import LinearAlgebra: BLAS, LAPACK, Adjoint, Symmetric, Diagonal, mul!, ldiv!, rdiv!, lmul!, rmul!, diagind, normInf, transpose!, issuccess
 import LinearAlgebra: BlasReal, bunchkaufman, cholesky, qr, lu, bunchkaufman!, cholesky!, LowerTriangular
@@ -29,7 +30,8 @@ end
 using PrecompileTools: @setup_workload, @compile_workload
 
 # Version info
-version() = string(pkgversion(@__MODULE__))
+const VERSION_STRING = string(pkgversion(@__MODULE__))   # at load time: no Project.toml read when solving
+version() = VERSION_STRING
 introduce() = "\033[34mMad\033[31mN\033[32mL\033[35mP\033[0m version v$(version())"
 
 include("enums.jl")

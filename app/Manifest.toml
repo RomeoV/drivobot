@@ -16,6 +16,15 @@ version = "0.5.4"
     [deps.AMD.syntax]
     julia_version = "1.10.0"
 
+[[deps.AbstractTrees]]
+git-tree-sha1 = "2d9c9a55f9c93e8887ad391fbae72f8ef55e1177"
+registries = "General"
+uuid = "1520ce14-60c1-5f80-bbc7-55ef81b5835c"
+version = "0.4.5"
+
+    [deps.AbstractTrees.syntax]
+    julia_version = "1.0.0"
+
 [[deps.Adapt]]
 deps = ["LinearAlgebra"]
 git-tree-sha1 = "43b7434f232470bc07c45b4807d6ff44a27a827c"
@@ -37,6 +46,16 @@ version = "1.2.0"
 
     [deps.ArgTools.syntax]
     julia_version = "1.3.0"
+
+[[deps.ArnoldiMethod]]
+deps = ["LinearAlgebra", "Random", "StaticArrays"]
+git-tree-sha1 = "d57bd3762d308bded22c3b82d033bff85f6195c6"
+registries = "General"
+uuid = "ec485272-7323-5ecc-a04f-4719b315124d"
+version = "0.4.0"
+
+    [deps.ArnoldiMethod.syntax]
+    julia_version = "1.6.0"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -81,6 +100,15 @@ version = "1.18.8+1"
     [deps.Cairo_jll.syntax]
     julia_version = "1.6.0"
 
+[[deps.CheckedSizeProduct]]
+git-tree-sha1 = "38603eef92a4469d9527adbe4f4f431c3c3e7656"
+registries = "General"
+uuid = "1b2cc9da-92e3-4b71-9788-30fc110eefda"
+version = "1.0.1"
+
+    [deps.CheckedSizeProduct.syntax]
+    julia_version = "1.0.0"
+
 [[deps.Clarabel]]
 deps = ["LinearAlgebra", "QDLDL", "SparseArrays", "StaticArrays"]
 path = "../vendor/Clarabel.jl"
@@ -89,6 +117,47 @@ version = "0.11.1"
 
     [deps.Clarabel.syntax]
     julia_version = "1.10.0"
+
+[[deps.CliqueTrees]]
+deps = ["AbstractTrees", "FillArrays", "FixedSizeArrays", "Graphs", "LinearAlgebra", "Random", "SparseArrays"]
+git-tree-sha1 = "423b166fa25432c540f00a76408753c3e91bc436"
+registries = "General"
+uuid = "60701a23-6482-424a-84db-faee86b9b1f8"
+version = "1.19.7"
+
+    [deps.CliqueTrees.extensions]
+    AMDExt = "AMD"
+    CatlabExt = "Catlab"
+    FlowCutterPACE17_jllExt = "FlowCutterPACE17_jll"
+    KaHyParExt = "KaHyPar"
+    KrylovExt = "Krylov"
+    LaplaciansExt = "Laplacians"
+    MetisExt = "Metis"
+    MooncakeExt = "Mooncake"
+    TreeWidthSolverExt = "TreeWidthSolver"
+
+    [deps.CliqueTrees.syntax]
+    julia_version = "1.10.0"
+
+    [deps.CliqueTrees.weakdeps]
+    AMD = "14f7f29c-3bd6-536c-9a0b-7339e30b5a3e"
+    Catlab = "134e5e36-593f-5add-ad60-77f754baafbe"
+    FlowCutterPACE17_jll = "008204e2-cd5c-5c6d-9360-d31f32b5f6c2"
+    KaHyPar = "2a6221f6-aa48-11e9-3542-2d9e0ef01880"
+    Krylov = "ba0b0d4f-ebba-5204-a429-3ac8c609bfb7"
+    Laplacians = "6f8e5838-0efe-5de0-80a3-5fb4f8dbb1de"
+    Metis = "2679e427-3c69-5b7f-982b-ece356f1e94b"
+    Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
+    TreeWidthSolver = "7d267fc5-9ace-409f-a54c-cd2374872a55"
+
+[[deps.Collects]]
+git-tree-sha1 = "d0b504dbd9ea6a0142845a6f9b4c58b3627c718f"
+registries = "General"
+uuid = "08986516-18db-4a8b-8eaa-f5ef1828d8f1"
+version = "1.1.0"
+
+    [deps.Collects.syntax]
+    julia_version = "1.9.0"
 
 [[deps.ColorTypes]]
 deps = ["FixedPointNumbers", "Random"]
@@ -258,12 +327,35 @@ version = "1.11.0"
     [deps.FileWatching.syntax]
     julia_version = "1.14.0"
 
+[[deps.FillArrays]]
+deps = ["LinearAlgebra"]
+git-tree-sha1 = "889174c6aef868dc0e5f083dd6d94b4d3b786d7f"
+registries = "General"
+uuid = "1a297f60-69ca-5386-bcde-b61e274b549b"
+version = "1.19.0"
+
+    [deps.FillArrays.extensions]
+    FillArraysPDMatsExt = "PDMats"
+    FillArraysSparseArraysExt = "SparseArrays"
+    FillArraysStaticArraysExt = "StaticArrays"
+    FillArraysStatisticsExt = "Statistics"
+
+    [deps.FillArrays.syntax]
+    julia_version = "1.10.0"
+
+    [deps.FillArrays.weakdeps]
+    PDMats = "90014a1f-27ba-587c-ab20-58faa44d9150"
+    SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
+    StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+    Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
 [[deps.FixedPointNumbers]]
 deps = ["Random"]
 git-tree-sha1 = "c4ebbf6271b2ea446fd618a2a47eea7254a4e94b"
 registries = "General"
 uuid = "53c48c17-4a7d-5ca2-90c5-79b7896eea93"
 version = "0.9.3"
+weakdeps = ["Statistics"]
 
     [deps.FixedPointNumbers.extensions]
     FixedPointNumbersStatisticsExt = "Statistics"
@@ -271,8 +363,29 @@ version = "0.9.3"
     [deps.FixedPointNumbers.syntax]
     julia_version = "1.0.0"
 
-    [deps.FixedPointNumbers.weakdeps]
-    Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+[[deps.FixedSizeArrays]]
+deps = ["CheckedSizeProduct", "Collects", "LightBoundsErrors"]
+git-tree-sha1 = "5dee1681972b5dd347d362ae814828ed472dc7b4"
+registries = "General"
+uuid = "3821ddf9-e5b5-40d5-8e25-6813ab96b5e2"
+version = "1.5.2"
+
+    [deps.FixedSizeArrays.extensions]
+    FixedSizeArraysAdaptExt = "Adapt"
+    FixedSizeArraysMPIExt = "MPI"
+    FixedSizeArraysRandomExt = "Random"
+    FixedSizeArraysStaticArrayInterfaceExt = ["Static", "StaticArrayInterface"]
+    FixedSizeArraysStaticExt = "Static"
+
+    [deps.FixedSizeArrays.syntax]
+    julia_version = "1.10.0"
+
+    [deps.FixedSizeArrays.weakdeps]
+    Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
+    MPI = "da04e1cc-30fd-572f-bb4f-1f8673147195"
+    Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+    Static = "aedffcd0-7271-4cad-89d0-dc628f76c6d3"
+    StaticArrayInterface = "0d7ed370-da01-4f52-bd93-41d350b8b718"
 
 [[deps.Fontconfig_jll]]
 deps = ["Artifacts", "Bzip2_jll", "Expat_jll", "FreeType2_jll", "JLLWrappers", "Libdl", "Libuuid_jll", "Zlib_jll"]
@@ -344,6 +457,23 @@ version = "1.3.16+0"
     [deps.Graphite2_jll.syntax]
     julia_version = "1.6.0"
 
+[[deps.Graphs]]
+deps = ["ArnoldiMethod", "DataStructures", "Inflate", "LinearAlgebra", "Random", "SimpleTraits", "SparseArrays", "Statistics"]
+git-tree-sha1 = "dbb2b976f605b220dfe139d6db9f3859680da09e"
+registries = "General"
+uuid = "86223c79-3864-5bf0-83f7-82e725a168b6"
+version = "1.15.0"
+
+    [deps.Graphs.extensions]
+    GraphsSharedArraysExt = "SharedArrays"
+
+    [deps.Graphs.syntax]
+    julia_version = "1.10.0"
+
+    [deps.Graphs.weakdeps]
+    Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
+    SharedArrays = "1a1011a3-84de-559e-8e89-a11a2f7dc383"
+
 [[deps.HarfBuzz_jll]]
 deps = ["Artifacts", "Cairo_jll", "Fontconfig_jll", "FreeType2_jll", "Glib_jll", "Graphite2_jll", "JLLWrappers", "Libdl", "Libffi_jll"]
 git-tree-sha1 = "3373195b17beba7ccc1c82f00db9859e82f74c6b"
@@ -353,6 +483,15 @@ version = "100.15002.0+0"
 
     [deps.HarfBuzz_jll.syntax]
     julia_version = "1.6.0"
+
+[[deps.Inflate]]
+git-tree-sha1 = "d1b1b796e47d94588b3757fe84fbf65a5ec4a80d"
+registries = "General"
+uuid = "d25df0c9-e2be-5dd7-82c8-3ad0b3e990b9"
+version = "0.1.5"
+
+    [deps.Inflate.syntax]
+    julia_version = "1.0.0"
 
 [[deps.InteractiveUtils]]
 deps = ["Markdown"]
@@ -540,6 +679,15 @@ version = "2.42.4+0"
     [deps.Libuuid_jll.syntax]
     julia_version = "1.6.0"
 
+[[deps.LightBoundsErrors]]
+git-tree-sha1 = "1290fdf2b52491ed72658977a7c94274c86091df"
+registries = "General"
+uuid = "e21c612c-4641-4669-b9c3-3f4360ced9da"
+version = "1.1.0"
+
+    [deps.LightBoundsErrors.syntax]
+    julia_version = "1.10.0"
+
 [[deps.LinearAlgebra]]
 deps = ["Libdl", "OpenBLAS_jll", "libblastrampoline_jll"]
 uuid = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
@@ -627,8 +775,17 @@ version = "500.900.100+0"
     [deps.MUMPS_seq_jll.syntax]
     julia_version = "1.9.0"
 
+[[deps.MacroTools]]
+git-tree-sha1 = "8411b920f59d8c0e5bab56748e0619275dc13bbb"
+registries = "General"
+uuid = "1914dd2f-81c6-5fcd-8719-6d5c9610ff09"
+version = "0.5.17"
+
+    [deps.MacroTools.syntax]
+    julia_version = "1.10.0"
+
 [[deps.MadNLP]]
-deps = ["LDLFactorizations", "LinearAlgebra", "Logging", "MUMPS_seq_jll", "NLPModels", "OpenBLAS32_jll", "Pkg", "PrecompileTools", "Printf", "SolverCore", "SparseArrays", "SuiteSparse"]
+deps = ["CliqueTrees", "LDLFactorizations", "LinearAlgebra", "Logging", "MUMPS_seq_jll", "NLPModels", "OpenBLAS32_jll", "Pkg", "PrecompileTools", "Printf", "SolverCore", "SparseArrays", "SuiteSparse"]
 path = "../vendor/MadNLP.jl"
 uuid = "2621e9c9-9eb4-46b1-8089-e8c72242dfb6"
 version = "0.11.0"
@@ -908,6 +1065,16 @@ version = "1.11.0"
     [deps.Serialization.syntax]
     julia_version = "1.14.0"
 
+[[deps.SimpleTraits]]
+deps = ["InteractiveUtils", "MacroTools"]
+git-tree-sha1 = "7ddb0b49c109481b046972c0e4ab02b2127d6a75"
+registries = "General"
+uuid = "699a6c99-e7fa-54fc-8d76-47d257e15c1d"
+version = "0.9.6"
+
+    [deps.SimpleTraits.syntax]
+    julia_version = "1.0.0"
+
 [[deps.Sockets]]
 uuid = "6462fe0b-24de-5631-8697-dd941f90decc"
 version = "1.11.0"
@@ -963,6 +1130,20 @@ version = "1.4.5"
 
     [deps.StaticArraysCore.syntax]
     julia_version = "1.6.0"
+
+[[deps.Statistics]]
+deps = ["LinearAlgebra"]
+git-tree-sha1 = "e2b53ce13a53367e96601081e33d34746b571bad"
+registries = "General"
+uuid = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+version = "1.11.5"
+weakdeps = ["SparseArrays"]
+
+    [deps.Statistics.extensions]
+    SparseArraysExt = ["SparseArrays"]
+
+    [deps.Statistics.syntax]
+    julia_version = "1.9.4"
 
 [[deps.StringManipulation]]
 deps = ["PrecompileTools", "StyledStrings"]

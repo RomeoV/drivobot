@@ -81,6 +81,16 @@ function _ident_unique(v::Vector)
     end
     return result
 end
+# each x's index in u, by identity; loops, not a closure over an `Any` x (its type computed at run time)
+function _ident_mapping(raw::Vector, u::Vector)
+    m = Int[]
+    for x in raw
+        for i in eachindex(u)
+            u[i] === x && (push!(m, i); break)
+        end
+    end
+    return m
+end
 
 # The sparsity probe: walk the tree once for the gradient and once for the
 # Hessian, recording each derivative entry's identity, and compress repeats.
@@ -94,9 +104,9 @@ end
     ExaModels.hrpass0(t, nothing, nothing, nothing, nothing, raw2, T(NaN), T(NaN))
 
     unique1 = _ident_unique(raw1)
-    mapping1 = Int[findfirst(y -> y === x, unique1) for x in raw1]
+    mapping1 = _ident_mapping(raw1, unique1)
     unique2 = _ident_unique(raw2)
-    mapping2 = Int[findfirst(y -> y === x, unique2) for x in raw2]
+    mapping2 = _ident_mapping(raw2, unique2)
     return d, t, mapping1, length(unique1), mapping2, length(unique2)
 end
 

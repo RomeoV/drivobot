@@ -140,7 +140,7 @@ end
 
 const MU_WARM = 1e-4   # the barrier parameter a warm-started solve starts from
 
-function NLPPlanner(tr::Track, prm::Params = Params(); progress = (θ, n, s) -> true)
+function NLPPlanner(tr::Track, prm::Params = Params(); progress::F = (θ, n, s) -> true) where {F}   # F: specialize on it
     θ, _ = speed_profile(tr, prm)
     n = zeros(prm.N)
     p = positions(tr, θ, n)

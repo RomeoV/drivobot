@@ -110,6 +110,8 @@ end
 function _madnlp_unsafe_wrap(vec::VT, n, shift=1) where VT
     return unsafe_wrap(VT, pointer(vec,shift), n)
 end
+# a Vector sharing vec's memory from shift on: the same aliasing, without pointers (GC-safe; WasmGC)
+_madnlp_unsafe_wrap(vec::Vector, n, shift=1) = Base.wrap(Array, memoryref(vec.ref, shift), (Int(n),))
 
 # Type definitions for noncontiguous views
 const SubVector{Tv,VT, VI} = SubArray{Tv, 1, VT, Tuple{VI}, false}

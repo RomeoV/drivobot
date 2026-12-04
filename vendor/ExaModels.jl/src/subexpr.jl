@@ -521,12 +521,12 @@ end
 
     unique1 = _ident_unique(raw1)
     o1step = length(unique1)
-    mapping1 = Int[findfirst(y -> y === x, unique1) for x in raw1]
+    mapping1 = _ident_mapping(raw1, unique1)
     c1 = Compressor(ntuple(i -> mapping1[i], _gr_val(typeof(d))))
 
     unique2 = _ident_unique(raw2)
     o2step = length(unique2)
-    mapping2 = Int[findfirst(y -> y === x, unique2) for x in raw2]
+    mapping2 = _ident_mapping(raw2, unique2)
     c2 = Compressor(ntuple(i -> mapping2[i], _hrpass_val(typeof(t))))
 
     return SIMDFunction(f, c1, c2, 0, 0, 0, o1step, o2step)
