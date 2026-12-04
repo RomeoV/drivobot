@@ -1,0 +1,9 @@
+# One line ending everywhere: a Windows checkout reads the same bytes as every other.
+* text=auto eol=lf
+*.jl text eol=lf
+src/julia/packages.jl merge=wt-packages
+
+# GitHub Linguist: count only library source code, not dev/test/docs tooling.
+dev/** linguist-vendored
+docs/** linguist-documentation
+test/** linguist-vendored
