@@ -502,12 +502,9 @@ end
     g2 = _leaves(t2, a)
     return _cross(_both(_homogeneous(g1), _homogeneous(g2)), g1, g2, t1, t2, comp, y1, y2, o2, cnt, adj)
 end
-# the probe runs once on the host, where a loop over mixed leaf types only dispatches
-# (its leaves differ in type anyway: each carries its own symbolic index)
-@inline function _cross(t1, t2, comp::Nothing, y1, y2, o2, cnt, adj)
-    a = one(adj)
-    return _cross(Val(true), _leaves(t1, a), _leaves(t2, a), t1, t2, comp, y1, y2, o2, cnt, adj)
-end
+# The probe (comp::Nothing) takes the same path: upstream it loops over mixed leaf
+# types, which only dispatches on the host, but `juliac --trim` allows no dispatch at
+# run time; unrolled, it infers (at some compile time).
 @inline _cross(t1, t2, comp::Nothing, y1, y2, o2, cnt::Tuple{<:Tuple, <:Tuple}, adj) =
     _hdr_rows(t1, t2, comp, y1, y2, o2, cnt, adj)
 @inline _cross(::Val{false}, g1, g2, t1, t2, comp, y1, y2, o2, cnt, adj) =

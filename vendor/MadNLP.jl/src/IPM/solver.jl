@@ -73,8 +73,8 @@ function initialize!(solver::AbstractMadNLPSolver{T}) where T
     theta = get_theta(get_c(solver))
     set_theta_max!(solver, T(1e4)*max(one(T),theta))
     set_theta_min!(solver, T(1e-4)*max(one(T),theta))
-    set_mu!(solver, get_opt(solver).barrier.mu_init)
-    set_tau!(solver, max(get_opt(solver).tau_min,one(T)-get_opt(solver).barrier.mu_init))
+    set_mu!(solver, solver.barrier.mu_init)
+    set_tau!(solver, max(get_opt(solver).tau_min,one(T)-solver.barrier.mu_init))
     push!(get_filter(solver), (get_theta_max(solver),-T(Inf)))
 
     return REGULAR
@@ -112,8 +112,8 @@ function reinitialize!(solver::AbstractMadNLPSolver{T}) where T
     theta = get_theta(get_c(solver))
     set_theta_max!(solver, T(1e4)*max(one(T),theta))
     set_theta_min!(solver, T(1e-4)*max(one(T),theta))
-    set_mu!(solver, get_opt(solver).barrier.mu_init)
-    set_tau!(solver, max(get_opt(solver).tau_min,one(T)-get_opt(solver).barrier.mu_init))
+    set_mu!(solver, solver.barrier.mu_init)
+    set_tau!(solver, max(get_opt(solver).tau_min,one(T)-solver.barrier.mu_init))
     empty!(get_filter(solver))
     push!(get_filter(solver), (get_theta_max(solver),-T(Inf)))
 
@@ -141,6 +141,7 @@ function solve!(
     if !isempty(kwargs)
         @warn(get_logger(solver),"The options set during resolve may not have an effect")
         set_options!(get_opt(solver), kwargs)
+        solver.barrier = get_opt(solver).barrier   # (same type of barrier update only)
     end
 
     # If the problem has no free variable, do nothing
@@ -256,7 +257,7 @@ function regular!(solver::AbstractMadNLPSolver{T}) where T
 
         # update the barrier parameter
         @trace(get_logger(solver),"Updating the barrier parameter.")
-        update_barrier!(get_opt(solver).barrier, solver, sc)
+        update_barrier!(solver.barrier, solver, sc)
 
         # factorize the KKT system and solve Newton step
         @trace(get_logger(solver),"Computing the Newton step.")
@@ -452,7 +453,7 @@ function robust!(solver::AbstractMadNLPSolver{T}) where T
 
         # update the barrier parameter
         @trace(get_logger(solver),"Updating restoration phase barrier parameter.")
-        _update_monotone_RR!(get_opt(solver).barrier, solver, sc)
+        _update_monotone_RR!(solver.barrier, solver, sc)
 
         # compute the Newton step
         if !get_opt(solver).hessian_constant

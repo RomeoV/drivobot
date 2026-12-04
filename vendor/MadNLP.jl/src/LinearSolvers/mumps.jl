@@ -1,7 +1,7 @@
 # Replace entry n of a tuple. ntuple over Val(N) keeps the result inferred as
 # NTuple{N,T}, so assigning it to a Struc field needs no runtime tuple conversion.
 setindex(tup::NTuple{N,T},a,n) where {N,T} = ntuple(i -> i == n ? convert(T,a) : tup[i], Val(N))
-tzeros(n) = tuple((0 for i=1:n)...)
+tzeros(n) = ntuple(_ -> 0, Val(n))   # (a splatted generator has no inferred length)
 
 @kwdef mutable struct MumpsOptions <: AbstractOptions
     mumps_mem_percent::Int = 35
@@ -145,7 +145,7 @@ mutable struct MumpsSolver{T} <: AbstractLinearSolver{T}
 end
 
 # this is necessary, when multi-threaded calls are made with Mumps, not to clash with MPI
-mumps_lock = Threads.SpinLock()
+const mumps_lock = Threads.SpinLock()
 
 function locked_mumps_c(mumps_struc::Struc{Float32})
     lock(mumps_lock)

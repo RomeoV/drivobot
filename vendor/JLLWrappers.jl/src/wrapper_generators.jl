@@ -39,7 +39,11 @@ macro generate_init_header(dependencies...)
             if isdefined(depmod, :LIBPATH_list)
                 push!(deps_path_add, :(append!(LIBPATH_list, $(dep).LIBPATH_list)))
             end
-            if isdefined(depmod, :eager_mode)
+            # The stdlib's libblastrampoline_jll.eager_mode loops over modules, a dynamic call
+            # `juliac --trim` rejects: do what it does for LBT itself, load it.
+            if dep === :libblastrampoline_jll
+                push!(eager_mode, :(Base.Libc.Libdl.dlopen($(dep).libblastrampoline)))
+            elseif isdefined(depmod, :eager_mode)
                 push!(eager_mode, :($(dep).eager_mode()))
             end
         end

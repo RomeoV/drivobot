@@ -34,16 +34,17 @@ for (name,level,color) in [(:trace,TRACE,7),(:debug,DEBUG,6),(:info,INFO,256),(:
             gf = $get_file
             l = $level
             c = $color
+            io = gensym(:io)   # (the code is escaped: a plain name could shadow the caller's)
             code = quote
+                # To Core.stdout: the global stdout is untyped, and printstyled splats its
+                # arguments, neither of which `juliac --trim` resolves (Core.stdout is not
+                # colored anyway, so color $c goes unused).
                 if $gl($logger) <= $l
-                    if $c == 256
-                        println($str)
-                    else
-                        printstyled($str,"\n",color=$c)
-                    end
+                    println(Core.stdout, $str)
                 end
-                if $gf($logger) != nothing && $gfl($logger) <= $l
-                    println($gf($logger),$str)
+                $io = $gf($logger)
+                if $io !== nothing && $gfl($logger) <= $l
+                    println($io, $str)
                 end
             end
             esc(code)

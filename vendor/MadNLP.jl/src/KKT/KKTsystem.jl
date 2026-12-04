@@ -102,6 +102,9 @@ after it has been assembled.
 
 """
 function create_kkt_system end
+# Positional form (types inferred, see the sparse KKT system); others take their keyword path.
+create_kkt_system(::Type{KKT}, cb, ::Type{LS}, ::Type{HA}, opt_linear_solver, qn_options; kwargs...) where {KKT, LS, HA} =
+    create_kkt_system(KKT, cb, LS; opt_linear_solver, hessian_approximation = HA, qn_options, kwargs...)
 
 "Number of primal variables (including slacks) associated to the KKT system."
 function num_variables end

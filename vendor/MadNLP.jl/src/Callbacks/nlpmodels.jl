@@ -59,7 +59,7 @@ struct MakeParameter{T, VT,VI} <: AbstractFixedVariableTreatment
     fixed::VI
     ind_jac_free::VI
     ind_hess_free::VI
-    hash_x::Ref{T}
+    hash_x::Base.RefValue{T}
     x_full::VT
     g_full::VT
 end
@@ -411,10 +411,20 @@ end
 
 function create_callback(
     ::Type{SparseCallback},
-    nlp::AbstractNLPModel{T,VT};
+    nlp::AbstractNLPModel;
     fixed_variable_treatment = MakeParameter,
     equality_treatment = EnforceEquality,
-) where {T,VT}
+)
+    return create_callback(SparseCallback, nlp, fixed_variable_treatment, equality_treatment)
+end
+# The treatments as positional types: a type passed as a keyword argument reaches the method
+# body as a DataType, which is not inferred (nor trimmed by juliac --trim).
+function create_callback(
+    ::Type{SparseCallback},
+    nlp::AbstractNLPModel{T,VT},
+    fixed_variable_treatment::Type{FVT},
+    equality_treatment::Type{EQT},
+) where {T,VT,FVT,EQT}
     n = get_nvar(nlp)
     m = get_ncon(nlp)
     nnzj = get_nnzj(nlp.meta)

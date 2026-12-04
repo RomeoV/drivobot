@@ -16,7 +16,8 @@ mutable struct MadNLPSolver{
     Iterator <: AbstractIterator{T},
     IC <: AbstractInertiaCorrector,
     KKTVec <: AbstractKKTVector{T, VT},
-    ICB
+    ICB,
+    BU <: AbstractBarrierUpdate{T},
     } <: AbstractMadNLPSolver{T}
 
     nlp::Model
@@ -24,6 +25,7 @@ mutable struct MadNLPSolver{
     kkt::KKTSystem
 
     opt::MadNLPOptions{T}
+    barrier::BU   # opt.barrier, concretely typed: the solve loop dispatches on it
     cnt::MadNLPCounters
     logger::MadNLPLogger
 
@@ -122,20 +124,37 @@ algorithm, so the main algorithm remains allocation free.
 
 """
 function MadNLPSolver(nlp::AbstractNLPModel{T,VT}; kwargs...) where {T, VT}
-
     options = load_options(nlp; kwargs...)
+    o = options.interior_point
+    return MadNLPSolver(
+        nlp, options, o.callback, o.kkt_system, o.linear_solver, o.iterator, o.inertia_correction_method,
+        o.hessian_approximation, o.fixed_variable_treatment, o.equality_treatment;
+        kkt_options = NamedTuple(o.kkt_options),
+    )
+end
+
+"""
+    MadNLPSolver(nlp, options, callback, kkt_system, linear_solver, iterator, inertia_correction_method,
+                 hessian_approximation, fixed_variable_treatment, equality_treatment;
+                 kkt_options = (;), barrier = options.interior_point.barrier)
+
+The same, with the options already loaded (`load_options`, or built directly) and the types they
+name passed as arguments: called with types known at compile time, this constructor and the
+solver it returns infer fully (as `juliac --trim` needs), which a call with keyword options cannot.
+"""
+function MadNLPSolver(
+    nlp::AbstractNLPModel{T,VT}, options,
+    ::Type{CBT}, ::Type{KKT}, ::Type{LS}, ::Type{IT}, ::Type{ICM}, ::Type{HA}, ::Type{FVT}, ::Type{EQT};
+    kkt_options = (;),
+    barrier::AbstractBarrierUpdate{T} = options.interior_point.barrier,   # (pass it to have it inferred)
+) where {T, VT, CBT, KKT, LS, IT, ICM, HA, FVT, EQT}
 
     ipm_opt = options.interior_point
     logger = options.logger
-    @assert is_supported(ipm_opt.linear_solver, T)
+    @assert is_supported(LS, T)
 
     cnt = MadNLPCounters(start_time=time())
-    cb = create_callback(
-        ipm_opt.callback,
-        nlp;
-        fixed_variable_treatment=ipm_opt.fixed_variable_treatment,
-        equality_treatment=ipm_opt.equality_treatment,
-    )
+    cb = create_callback(CBT, nlp, FVT, EQT)
 
     # generic options
     ipm_opt.disable_garbage_collector &&
@@ -154,18 +173,10 @@ function MadNLPSolver(nlp::AbstractNLPModel{T,VT}; kwargs...) where {T, VT}
     nub = length(ind_ub)
 
     @trace(logger,"Initializing KKT system.")
-    kkt = create_kkt_system(
-        ipm_opt.kkt_system,
-        cb,
-        ipm_opt.linear_solver;
-        hessian_approximation=ipm_opt.hessian_approximation,
-        opt_linear_solver=options.linear_solver,
-        qn_options=ipm_opt.quasi_newton_options,
-        ipm_opt.kkt_options...,
-    )
+    kkt = create_kkt_system(KKT, cb, LS, HA, options.linear_solver, ipm_opt.quasi_newton_options; kkt_options...)
 
     @trace(logger,"Initializing iterative solver.")
-    iterator = ipm_opt.iterator(kkt; cnt = cnt, logger = logger, opt = options.iterative_refinement)
+    iterator = IT(kkt; cnt = cnt, logger = logger, opt = options.iterative_refinement)
 
     x = PrimalVector(VT, nx, ns, ind_lb, ind_ub)
     xl = PrimalVector(VT, nx, ns, ind_lb, ind_ub)
@@ -200,10 +211,10 @@ function MadNLPSolver(nlp::AbstractNLPModel{T,VT}; kwargs...) where {T, VT}
     dx_lr = view(d.xp, cb.ind_lb) # TODO
     dx_ur = view(d.xp, cb.ind_ub) # TODO
 
-    inertia_correction_method = if ipm_opt.inertia_correction_method == InertiaAuto
+    inertia_correction_method = if ICM == InertiaAuto
         is_inertia(kkt.linear_solver)::Bool ? InertiaBased : InertiaFree
     else
-        ipm_opt.inertia_correction_method
+        ICM
     end
 
     inertia_corrector = build_inertia_corrector(
@@ -216,7 +227,7 @@ function MadNLPSolver(nlp::AbstractNLPModel{T,VT}; kwargs...) where {T, VT}
 
     return MadNLPSolver(
         nlp, cb, kkt,
-        ipm_opt, cnt, options.logger,
+        ipm_opt, barrier, cnt, options.logger,
         n, m, nlb, nub,
         x, y, zl, zu, xl, xu,
         zero(T), f, c,

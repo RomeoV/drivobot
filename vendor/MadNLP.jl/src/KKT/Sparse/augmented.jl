@@ -39,12 +39,23 @@ end
 # Build KKT system directly from SparseCallback
 function create_kkt_system(
     ::Type{SparseKKTSystem},
-    cb::SparseCallback{T,VT},
+    cb::SparseCallback,
     linear_solver::Type;
     opt_linear_solver=default_options(linear_solver),
     hessian_approximation=ExactHessian,
     qn_options=QuasiNewtonOptions(),
-) where {T,VT}
+)
+    return create_kkt_system(SparseKKTSystem, cb, linear_solver, hessian_approximation, opt_linear_solver, qn_options)
+end
+# The types as positional arguments (see create_callback): inferred, and trimmable.
+function create_kkt_system(
+    ::Type{SparseKKTSystem},
+    cb::SparseCallback{T,VT},
+    linear_solver::Type{LS},
+    hessian_approximation::Type{HA},
+    opt_linear_solver,
+    qn_options,
+) where {T,VT,LS,HA}
 
     n_slack = length(cb.ind_ineq)
     # Deduce KKT size.
