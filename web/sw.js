@@ -19,7 +19,7 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  if (e.request.method !== "GET" || url.origin !== location.origin || /\/docs\//.test(url.pathname)) return;   // the docs: plain pages (their CDN assets would fail cross-origin isolation)
   e.respondWith((isImage(url) ? image(e.request) : immutable(url) ? cacheFirst(e.request) : networkFirst(e.request)).then(isolated));
 });
 

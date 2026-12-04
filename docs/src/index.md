@@ -1,0 +1,38 @@
+# drivobot
+
+Draw a closed loop on your phone; it becomes a racetrack, and its racing line is planned live, by
+a nonlinear program solved in Julia, compiled with `juliac --trim`, running on Linux, running in
+WebAssembly, in your browser.
+
+**[Try it →](https://romeov.github.io/drivobot/)** (Chrome/Edge 137+, Firefox 153+, Safari 27+)
+
+| The app (one frame, as Julia draws it) | The page's controls |
+|:--:|:--:|
+| ![](assets/app.png) | ![](assets/controls.png) |
+
+The line is coloured by speed (blue slow, red fast). While the solver runs, each iterate is drawn:
+
+![The solver's iterates, from the starting line (blue) to the optimum (yellow)](assets/iterates.png)
+
+## In five lines
+
+```@example overview
+using RaceLine, StaticArrays
+pts = SVector{2,Float64}[(0, 0), (140, 0), (170, 20), (160, 50), (100, 60), (80, 90), (110, 120), (60, 140), (-20, 130), (-40, 70), (-30, 20)]
+tr = Track(pts, 10.0; K = 10)                  # a 10 m wide track through these points (m)
+pl = NLPPlanner(tr, Params(μg = 9.81, λ = 1.0))  # grip 1 g; λ weighs lap time against smoothness
+RaceLine.step!(pl)                             # one MadNLP solve
+(lap = round(laptime(pl), digits = 2), iterations = pl.iters, top_speed = round(maximum(speeds(pl)), digits = 1))
+```
+
+## The pieces
+
+| | |
+|---|---|
+| [Tech stack](@ref) | Julia → `juliac --trim` → a Linux binary in a disk image → [unkernel](https://github.com/pithings/unkernel) in the browser |
+| [Track model](@ref) | A Fourier centerline, progress θ and lateral offset n on a uniform time grid |
+| [The NLP](@ref) | The planner: the exact problem in ExaModels, solved by MadNLP |
+| [The SCP](@ref) | The earlier planner: one convex SOCP per step, in Clarabel |
+| [Objectives](@ref) | Lap time against jerk, acceleration, curvature or energy |
+| [What racing teams use](@ref) | Minimum-lap-time optimal control, and how this compares |
+| [Trimming and vendored patches](@ref) | What it took to compile all of it with `--trim` |

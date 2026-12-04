@@ -85,8 +85,8 @@ const SMOOTHING = 0.1   # ε, relative to the starting line's mean |power|
 limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ, (Float64(prm.objective === o) for o in OBJECTIVES)...]
 
 # The SCP stops when its predicted decrease is below 1e-3 of the objective; at the same tolerance
-# the NLP ends within 0.2% of the optimal objective (the SCP 5-14% above it), in ~20% fewer
-# iterations than at 1e-6. (1e-2 is too loose: it can stop far from the optimum.)
+# the NLP ends within 0.2% of the optimal objective, in ~20% fewer iterations than at 1e-6.
+# (1e-2 is too loose: it can stop far from the optimum.)
 const TOL = 1e-3
 
 slice(x, v) = view(x, v.offset+1:v.offset+v.length)   # an ExaModels variable's entries in x

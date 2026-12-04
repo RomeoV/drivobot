@@ -1,0 +1,12 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+OpenBLAS32_jll = "656ef2d0-ae68-5445-9ca0-591084a874a2"
+RaceLine = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+
+[sources]
+OpenBLAS32_jll = {path = "../vendor/OpenBLAS32_jll.jl"}
+RaceLine = {path = "../raceline"}
+
+[compat]
+Documenter = "1"

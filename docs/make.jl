@@ -1,0 +1,21 @@
+# Builds the docs into docs/build; CI copies them into the Pages site under /docs/.
+#     julia --project=docs docs/make.jl
+using Documenter, RaceLine
+
+makedocs(
+    sitename = "drivobot", modules = [RaceLine], remotes = nothing, checkdocs = :none,
+    format = Documenter.HTML(prettyurls = true, edit_link = nothing, repolink = "https://github.com/RomeoV/drivobot",
+                             canonical = "https://romeov.github.io/drivobot/docs/", inventory_version = "0.1"),
+    pages = [
+        "Overview" => "index.md",
+        "Tech stack" => "stack.md",
+        "Track model" => "track.md",
+        "Formulations" => [
+            "The NLP" => "formulations/nlp.md",
+            "The SCP" => "formulations/scp.md",
+            "Objectives" => "formulations/objectives.md",
+            "What racing teams use" => "formulations/racing.md",
+        ],
+        "Trimming and vendored patches" => "trimming.md",
+        "API" => "api.md",
+    ])

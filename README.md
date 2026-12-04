@@ -23,8 +23,8 @@ and reads touch input from evdev.
   (`src/nlp.jl`), writes it down as one nonconvex NLP, as is (ExaModels), solved by MadNLP with
   LDLFactorizations (pure Julia; no BLAS is loaded): ~30 iterations and ~25 ms native, a replan
   1-13 iterations from the last primal-dual point. Tolerance 1e-3, the SCP's own stopping rule; the
-  NLP ends within 0.2% of the optimal objective, the SCP 5-14% above it. Each regularizer is scaled to
-  start at 1, as the SCP's jerk term (the tests compare the two on the SCP's objective). `Planner`, the earlier one, solves it by sequential convex programming, one SOCP per
+  two end within 0.2% of each other on the SCP's objective (the tests check). Each regularizer is
+  scaled to start at 1, as the SCP's jerk term. Docs: https://romeov.github.io/drivobot/docs/ `Planner`, the earlier one, solves it by sequential convex programming, one SOCP per
   step (Clarabel), with a ratio-test trust region on the exact objective; the tests compare the two.
 - `tools/jet.jl`: JET checks: package errors (JlPaint, RaceLine), and runtime dispatch reachable from `@main` and from the planner
   (what `--trim` rejects).

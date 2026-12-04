@@ -36,6 +36,11 @@ jobs:
         with: { node-version: 24 }
       - name: Site
         run: web/build.sh jlpaint.img site
+      - name: Docs (Documenter; served under /docs/)
+        run: |
+          julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+          julia --project=docs docs/make.jl
+          cp -r docs/build site/docs && test -f site/docs/index.html
       - uses: actions/cache@v6   # the browser for the tests, per Playwright version
         with:
           path: ~/.cache/ms-playwright
