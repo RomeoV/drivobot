@@ -26,6 +26,15 @@ get_file_level(logger::MadNLPLogger) = logger.file_print_level
 get_file(logger::MadNLPLogger) = logger.file
 finalize(logger::MadNLPLogger) = logger.file != nothing && close(logger.file)
 
+"""
+    compiled_log_level()
+
+The lowest level the log macros compile: messages below it are dropped at compile time, with their
+formatting (`@sprintf`) and the log file's IO, which then stay out of a trimmed program. Everything by
+default; a build script may redefine it (`MadNLP.compiled_log_level() = MadNLP.ERROR`) before compiling.
+"""
+compiled_log_level() = TRACE
+
 for (name,level,color) in [(:trace,TRACE,7),(:debug,DEBUG,6),(:info,INFO,256),(:notice,NOTICE,256),(:warn,WARN,5),(:error,ERROR,9)]
     @eval begin
         macro $name(logger,str)
@@ -35,7 +44,9 @@ for (name,level,color) in [(:trace,TRACE,7),(:debug,DEBUG,6),(:info,INFO,256),(:
             l = $level
             c = $color
             io = gensym(:io)   # (the code is escaped: a plain name could shadow the caller's)
+            cl = $compiled_log_level
             code = quote
+              if $l >= $cl()   # a constant: below the compiled level, none of this is compiled
                 # To Core.stdout: the global stdout is untyped, and printstyled splats its
                 # arguments, neither of which `juliac --trim` resolves (Core.stdout is not
                 # colored anyway, so color $c goes unused).
@@ -46,6 +57,7 @@ for (name,level,color) in [(:trace,TRACE,7),(:debug,DEBUG,6),(:info,INFO,256),(:
                 if $io !== nothing && $gfl($logger) <= $l
                     println($io, $str)
                 end
+              end
             end
             esc(code)
         end

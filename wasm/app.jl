@@ -8,6 +8,8 @@ at most once a frame, unless `page.interrupted()`: new input is waiting (then th
 module Direct
 using RaceLine: RaceLine, Track, NLPPlanner, Params, retarget!, positions, speeds, laptime, OBJECTIVES
 using StaticArrays
+import RaceLine: MadNLP
+MadNLP.compiled_log_level() = MadNLP.ERROR   # the solver prints nothing here: its log's code stays out of the module
 const V2 = SVector{2,Float64}
 const MPP, WIDTH, STROKE = 0.5, 12.0, 18.0   # metres per pixel, track width (m), the stroke's width (px)
 
