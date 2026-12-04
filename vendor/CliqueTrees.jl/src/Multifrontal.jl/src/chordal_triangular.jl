@@ -106,12 +106,6 @@ function Base.show(io::IO, A::T) where {T <: ChordalTriangular}
     return
 end
 
-for Tri in (:FChordalTriangular, :DChordalTriangular)
-    @eval function Base.show(io::IO, ::Type{$Tri{DIAG, UPLO, T, I}}) where {DIAG, UPLO, T, I}
-        print(io, $("$Tri{"), repr(DIAG), ", ", repr(UPLO), ", ", T, ", ", I, "}")
-    end
-end
-
 function Base.show(io::IO, ::MIME"text/plain", A::T) where {DIAG, UPLO, T <: ChordalTriangular{DIAG, UPLO}}
     n = ncl(A)
     println(io, "$n×$n $T with $(nnz(A)) stored entries:")

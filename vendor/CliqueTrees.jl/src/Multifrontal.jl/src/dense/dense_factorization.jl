@@ -237,21 +237,6 @@ end
 
 # ===== show =====
 
-for Fac in (
-    :FDenseCholesky,
-    :FDenseLDLt,
-    :FDenseCholeskyPivoted,
-    :FDenseLDLtPivoted,
-    :DDenseCholesky,
-    :DDenseLDLt,
-    :DDenseCholeskyPivoted,
-    :DDenseLDLtPivoted,
-)
-    @eval function Base.show(io::IO, ::Type{$Fac{UPLO, T}}) where {UPLO, T}
-        print(io, $("$Fac{"), repr(UPLO), ", ", T, "}")
-    end
-end
-
 function Base.show(io::IO, F::Fac) where {Fac <: DenseFactorization}
     n = size(F, 1)
     print(io, "$n×$n $Fac")

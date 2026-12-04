@@ -64,12 +64,6 @@ end
 
 # ===== show =====
 
-for Prm in (:FPermutation, :DPermutation, :NaturalPermutation)
-    @eval function Base.show(io::IO, ::Type{$Prm{I}}) where {I}
-        print(io, $("$Prm{"), I, "}")
-    end
-end
-
 # ===== Adjoint, Transpose, Inverse =====
 
 function Base.inv(P::Permutation)

@@ -262,22 +262,6 @@ end
 
 # ===== Base methods =====
 
-for Fac in (:FChordalCholesky, :FChordalLDLt)
-    @eval function Base.show(io::IO, ::Type{$Fac{UPLO, T, I}}) where {UPLO, T, I}
-        if !isdefined(get(io, :module, Main), $(QuoteNode(Fac)))
-            print(io, "Multifrontal.")
-        end
-
-        print(io, $("$Fac{"), repr(UPLO), ", ", T, ", ", I, "}")
-    end
-end
-
-for Fac in (:DChordalCholesky, :DChordalLDLt)
-    @eval function Base.show(io::IO, ::Type{$Fac{UPLO, T, I}}) where {UPLO, T, I}
-        print(io, $("$Fac{"), repr(UPLO), ", ", T, ", ", I, "}")
-    end
-end
-
 function Base.show(io::IO, F::T) where {T <: ChordalFactorization}
     n = ncl(F)
     print(io, "$n×$n $T with $(nnz(F)) stored entries")
