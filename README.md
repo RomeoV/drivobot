@@ -13,8 +13,9 @@ and reads touch input from evdev.
   coloured by speed, the lap time and planning time printed for the page; a new track or setting
   interrupts the solve. The page boots the kernel on 2 CPUs; that needs a cross-origin isolated
   page, which the service worker provides (its responses carry COOP/COEP; a first visit reloads once). The page's controls (the
-  objective: which smoothness term to trade against lap time; grip μg, acceleration, braking, and
-  the lap time weight log₁₀ λ against smoothness) replan it live, warm-started from the current line: all of
+  objective: what to trade against lap time, jerk, acceleration, curvature (∫κ² ds, the minimum-curvature
+  line of autonomous racing) or energy (∫max(0, traction power) dt, with drag); grip μg, acceleration,
+  braking, and the lap time weight log₁₀ λ) replan it live, warm-started from the current line: all of
   them are parameters of the one model (`RaceLine.retarget!`).
   `jlpaint --png out.png` paints a scripted track, plans it and replans it with less grip, without a framebuffer.
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress
@@ -22,7 +23,8 @@ and reads touch input from evdev.
   (`src/nlp.jl`), writes it down as one nonconvex NLP, as is (ExaModels), solved by MadNLP with
   LDLFactorizations (pure Julia; no BLAS is loaded): ~30 iterations and ~25 ms native, a replan
   1-13 iterations from the last primal-dual point. Tolerance 1e-3, the SCP's own stopping rule; the
-  NLP ends within 0.2% of the optimal objective, the SCP 5-14% above it. `Planner`, the earlier one, solves it by sequential convex programming, one SOCP per
+  NLP ends within 0.2% of the optimal objective, the SCP 5-14% above it. Each regularizer is scaled to
+  start at 1, as the SCP's jerk term (the tests compare the two on the SCP's objective). `Planner`, the earlier one, solves it by sequential convex programming, one SOCP per
   step (Clarabel), with a ratio-test trust region on the exact objective; the tests compare the two.
 - `tools/jet.jl`: JET checks: package errors (JlPaint, RaceLine), and runtime dispatch reachable from `@main` and from the planner
   (what `--trim` rejects).

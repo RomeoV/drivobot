@@ -3,18 +3,25 @@
 # the nonconvex limits are written down as they are; the solver sees the exact problem.
 
 """
-    raceline_model(tr, prm, θ0, n0, J0, A0, s0)
+    raceline_model(tr, prm, θ0, n0, s0)
 
-The smoothest-plus-fastest line, started from the line (θ0, n0): the objective is a smoothness
-term Σ‖Dᵢp‖²/(N Sᵢ) + λ s/s0 with s = T², each Sᵢ the starting line's (J0: jerk, i = 3; A0:
-acceleration, i = 2), so every term starts at 1. Which smoothness term counts is a parameter
-(`prm.objective`, see `OBJECTIVES`), as are the limits and λ: `retarget!` changes any of them.
-For jerk, the SCP's objective.
+The fastest line, regularized, started from the line (θ0, n0): the objective is λ s/s0 (s = T²) plus
+one regularizer R/R₀, R₀ its value on the starting line (so it starts at 1), chosen by
+`prm.objective` (see `OBJECTIVES`):
+- `:jerk`: Σ‖D₃p‖² (the SCP's objective); `:acceleration`: Σ‖D₂p‖²
+- `:curvature`: ∫κ² ds, the autonomous racers' minimum-curvature line (TUM, Heilmeier et al. 2019)
+- `:energy`: ∫ max(0, traction power) dt, the work the motor does against inertia and drag.
+The objective, the limits and λ are parameters: `retarget!` changes any of them.
 """
-function raceline_model(tr::Track, prm::Params, θ0, n0, J0, A0, s0)
+function raceline_model(tr::Track, prm::Params, θ0, n0, s0)
     N, K = prm.N, length(tr.a)
     p0 = positions(tr, θ0, n0)
     σ0 = exact(p0, prm)[2] / s0
+    ε = SMOOTHING * sum(k -> abs(traction(d1(p0, k)..., d2(p0, k)...)), 1:N) / N   # of max(0, power)
+    R0 = mapreduce(.+, 1:N) do k   # the regularizers on the starting line: each starts at 1 (the SCP's J/(N J₀))
+        v, a = d1(p0, k), d2(p0, k)
+        (sum(abs2, d3(p0, k)), sum(abs2, a), curvature2(v..., a...), positive(traction(v..., a...), ε) / σ0)
+    end
     cd = [centerline(tr, θ) for θ in θ0]
     c = ExaCore(concrete = Val(true))
     c, θ = add_var(c, N; start = θ0, lvar = [k == 1 ? 0.0 : -Inf for k in 1:N], uvar = [k == 1 ? 0.0 : Inf for k in 1:N])
@@ -49,16 +56,32 @@ function raceline_model(tr::Track, prm::Params, θ0, n0, J0, A0, s0)
     c, _ = add_con(c, -g(k, m, p) / s0 - P[3] * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
     # progress only forward, around once
     c, _ = add_con(c, θ[q] - θ[k] + w for (k, q, w) in [(k, mod1(k + 1, N), Float64(k == N)) for k in 1:N]; lcon = 0.0, ucon = Inf)
-    # smoothness, weighted (P[5]: jerk Σ‖D₃p‖² / (N J₀), P[6]: acceleration Σ‖D₂p‖² / (N A₀)), + λ σ
+    # the regularizers, weighted by P[5:8] (one-hot: the objective), each R/R₀, + λ σ
     j3(q, m2, m, p, p2) = N^3 * (-0.5q[m2] + q[m] - q[p] + 0.5q[p2])
-    c, _ = add_obj(c, P[5] * (j3(px, m2, m, p, p2)^2 + j3(py, m2, m, p, p2)^2) / (N * J0) / N for (k, m2, m, p, p2) in nb)
-    c, _ = add_obj(c, P[6] * (ax(m, k, p)^2 + ay(m, k, p)^2) / (N * A0) / N for (k, m2, m, p, p2) in nb)
+    c, _ = add_obj(c, P[5] * (j3(px, m2, m, p, p2)^2 + j3(py, m2, m, p, p2)^2) / R0[1] for (k, m2, m, p, p2) in nb)
+    c, _ = add_obj(c, P[6] * (ax(m, k, p)^2 + ay(m, k, p)^2) / R0[2] for (k, m2, m, p, p2) in nb)
+    c, _ = add_obj(c, P[7] * curvature2(vx(m, p), vy(m, p), ax(m, k, p), ay(m, k, p)) / R0[3] for (k, m2, m, p, p2) in nb)
+    c, _ = add_obj(c, P[8] * positive(traction(vx(m, p), vy(m, p), ax(m, k, p), ay(m, k, p)), ε) / (R0[4] * σ[1]) for (k, m2, m, p, p2) in nb)
     c, _ = add_obj(c, P[4] * σ[1] for _ in 1:1)
     return ExaModel(c), (; θ, n, σ, P)
 end
 
-"The smoothness terms an objective can weigh (`Params.objective`): one at a time, for now."
-const OBJECTIVES = (:jerk, :acceleration)
+"The regularizers an objective can weigh against lap time (`Params.objective`), one at a time."
+const OBJECTIVES = (:jerk, :acceleration, :curvature, :energy)
+
+# Per sample, in normalized time (τ = t/T: v/T and a/T² are the physical ones), written once for the
+# model's expressions and for numbers (R₀):
+"κ² |v|: summed, ∫κ² ds (times N); independent of T."
+curvature2(vx, vy, ax, ay) = (vx * ay - vy * ax)^2 / (vx^2 + vy^2)^2.5
+"""
+Traction power per unit mass, v·a + c_d|v|³ (c_d = ρC_dA/2m), times T³; `positive` of it, summed
+and divided by s = T², is ∫max(0, power) dt (times N): the work the motor does, braking is free.
+"""
+traction(vx, vy, ax, ay) = vx * ax + vy * ay + DRAG * (vx^2 + vy^2)^1.5
+const DRAG = 1e-3   # 1/m: a racing car's ρC_dA/2m (≈ 1.2 · 1.5 m² / (2 · 800 kg)); ~1/4 of the work
+"max(0, x), smooth: (x + √(x² + ε²))/2 (algebraic, unlike softplus)."
+positive(x, ε) = (x + sqrt(x^2 + ε^2)) / 2
+const SMOOTHING = 0.1   # ε, relative to the starting line's mean |power|
 limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ, (Float64(prm.objective === o) for o in OBJECTIVES)...]
 
 # The SCP stops when its predicted decrease is below 1e-3 of the objective; at the same tolerance
@@ -122,8 +145,7 @@ function NLPPlanner(tr::Track, prm::Params = Params(); progress = (θ, n, s) -> 
     n = zeros(prm.N)
     p = positions(tr, θ, n)
     J, s = exact(p, prm)
-    A = sum(k -> sum(abs2, d2(p, k)), eachindex(p))
-    m, v = raceline_model(tr, prm, θ, n, J / prm.N, A / prm.N, s)
+    m, v = raceline_model(tr, prm, θ, n, s)
     solver = nlp_solver(m, Progress(progress, v, s, zeros(m.meta.nvar)))
     return NLPPlanner(tr, prm, θ, n, s, J / prm.N, s, 0, false, m, v, solver)
 end

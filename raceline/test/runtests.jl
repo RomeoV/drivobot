@@ -45,7 +45,8 @@ end
     prm = Params(λ = 10.0)
     nl, sc = NLPPlanner(demo_track(), prm), solve!(Planner(demo_track(), prm))
     @test RaceLine.step!(nl) && nl.done
-    @test laptime(nl) <= laptime(sc) * (1 + 1e-3)
+    f(pl) = RaceLine.objective(sc, RaceLine.exact(positions(pl), prm)...)   # the SCP's own objective, on each line
+    @test f(nl) <= f(sc) * (1 + 2e-3)                 # both stop at tolerance 1e-3: within 0.2% of the optimum
     @test maximum(abs, nl.n) <= demo_track().w / 2 + 1e-6 && nl.θ[1] == 0
     T0 = laptime(nl)
     retarget!(nl, Params(λ = 10.0, μg = 6.0))

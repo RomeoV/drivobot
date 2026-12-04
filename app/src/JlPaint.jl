@@ -75,7 +75,7 @@ JSON.@kwarg struct Params   # immutable: the page sends all fields, JSON.parse m
     grip::Float64 = 9.81               # m/s², the largest total acceleration (μg)
     acceleration::Float64 = 4.0        # m/s², the largest forward acceleration
     braking::Float64 = 8.0             # m/s², the largest deceleration
-    time_vs_smoothness::Float64 = 1.0  # log₁₀ λ: the weight of lap time against smoothness
+    time_vs_smoothness::Float64 = 0.0  # log₁₀ λ: the weight of lap time against the objective's regularizer
 end
 const UI = (   # how the page renders each field: a dropdown (options) or a slider (min, max)
     objective = (label = "objective", options = [String(o) for o in RaceLine.OBJECTIVES]),
@@ -353,9 +353,9 @@ function run_png(path::String)
     end
     a.tr === nothing && (say("no track\n"); return Cint(1))
     converge!(a)
-    line = replace(JSON.json(a.params), r"\"grip\":[^,]*" => "\"grip\":6")   # then a slider, as the page sends it: less grip, replanned
-    settings!(a, JSON.parse(line, Params))
-    converge!(a)
+    edit(k, v) = (settings!(a, JSON.parse(replace(JSON.json(a.params), Regex("\"$k\":[^,}]*") => "\"$k\":$v"), Params)); converge!(a))
+    foreach(o -> edit("objective", "\"$o\""), reverse(RaceLine.OBJECTIVES))   # then the controls, as the page sends them:
+    edit("grip", 6)                                                            # each objective, then less grip
     write_to_png(a.ctx.surface, path)
     return Cint(0)
 end
