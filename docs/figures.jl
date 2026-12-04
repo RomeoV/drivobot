@@ -184,3 +184,13 @@ let tr = demo_track(), prm = Params(λ = 10.0), sc = Planner(tr, prm)
     set_source_rgb(c, FG...); move_to(c, 560, 370); show_text(c, "relative gap to the best objective, per step")
     write_to_png(s, joinpath(OUT, "convergence.png")); println("wrote convergence.png")
 end
+
+# 8. The diagrams: Typst with CeTZ (docs/diagrams/*.typ, style.typ shared), to SVG. Typst fetches CeTZ on first use.
+import Typst_jll
+let dir = joinpath(@__DIR__, "diagrams")
+    for f in readdir(dir)
+        (endswith(f, ".typ") && f != "style.typ") || continue
+        svg = joinpath(OUT, replace(f, ".typ" => ".svg"))
+        run(`$(Typst_jll.typst()) compile --root $dir $(joinpath(dir, f)) $svg`); println("wrote ", basename(svg))
+    end
+end

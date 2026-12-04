@@ -1,11 +1,13 @@
 # Builds the docs into docs/build; CI copies them into the Pages site under /docs/.
 #     julia --project=docs docs/make.jl
-using Documenter, RaceLine
+using Documenter, DocumenterCitations, RaceLine
 
 include(joinpath(@__DIR__, "figures.jl"))   # every image, from the code, into src/assets
 
+bib = CitationBibliography(joinpath(@__DIR__, "src", "refs.bib"); style = :authoryear)
+
 makedocs(
-    sitename = "drivobot", modules = [RaceLine], remotes = nothing, checkdocs = :none,
+    plugins = [bib], sitename = "drivobot", modules = [RaceLine], remotes = nothing, checkdocs = :none,
     format = Documenter.HTML(prettyurls = true, edit_link = nothing, repolink = "https://github.com/RomeoV/drivobot",
                              canonical = "https://romeov.github.io/drivobot/docs/", inventory_version = "0.1"),
     pages = [
@@ -23,4 +25,5 @@ makedocs(
         "Trimming and vendored patches" => "trimming.md",
         "Direct to WebAssembly" => "wasm.md",
         "API" => "api.md",
+        "References" => "references.md",
     ])

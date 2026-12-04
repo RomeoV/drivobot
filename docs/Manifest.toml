@@ -3,7 +3,7 @@
 environment_id = "ebc652f4-0199-4961-93f2-aad0863dddca"  # generated
 julia_version = "1.14.0-beta2"
 manifest_format = "2.2"
-project_hash = "ce206172e8329ca6668418abfd87e4c5092e683e"
+project_hash = "9030c11932a69f43c619d302cee380ee1417b70b"
 
 [[deps.AMD]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse_jll"]
@@ -78,6 +78,65 @@ version = "1.11.0"
 
     [deps.Base64.syntax]
     julia_version = "1.14.0"
+
+[[deps.BibInternal]]
+deps = ["TestItems"]
+git-tree-sha1 = "ec1f1c78c1a6c917125abdee98518685fe653e64"
+registries = "General"
+uuid = "2027ae74-3657-4b95-ae00-e2f7d55c3e64"
+version = "0.4.0"
+
+    [deps.BibInternal.syntax]
+    julia_version = "1.10.0"
+
+[[deps.BibParser]]
+deps = ["BibInternal", "DataStructures", "TestItems"]
+git-tree-sha1 = "5a6aeb593475157a5911cda3e0297f1552d45102"
+registries = "General"
+uuid = "13533e5b-e1c2-4e57-8cef-cac5e52f6474"
+version = "0.3.0"
+
+    [deps.BibParser.extensions]
+    BibParserCFFExt = ["Dates", "JSONSchema", "YAML"]
+    BibParserCSLExt = "JSON3"
+    BibParserXMLExt = "EzXML"
+
+    [deps.BibParser.syntax]
+    julia_version = "1.10.0"
+
+    [deps.BibParser.weakdeps]
+    Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+    EzXML = "8f5d6c58-4d21-5cfd-889c-e3ad7ee6a615"
+    JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+    JSONSchema = "7d188eb4-7ad8-530c-ae41-71a32a6d4692"
+    YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
+
+[[deps.Bibliography]]
+deps = ["BibInternal", "BibParser", "DataStructures", "Dates", "FileIO", "JSONSchema", "TestItems", "YAML"]
+git-tree-sha1 = "2246611f8da01251b73665fe0d57ed9d0e3b880b"
+registries = "General"
+uuid = "f1be7e48-bf82-45af-a471-ae754a193061"
+version = "0.4.0"
+
+    [deps.Bibliography.extensions]
+    BibliographyCSLExt = "JSON3"
+    BibliographyXMLExt = "EzXML"
+
+    [deps.Bibliography.syntax]
+    julia_version = "1.10.0"
+
+    [deps.Bibliography.weakdeps]
+    EzXML = "8f5d6c58-4d21-5cfd-889c-e3ad7ee6a615"
+    JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+
+[[deps.Bijections]]
+git-tree-sha1 = "a2d308fcd4c2fb90e943cf9cd2fbfa9c32b69733"
+registries = "General"
+uuid = "e2ed5e7c-b2de-5872-ae92-c73ca462fb04"
+version = "0.2.2"
+
+    [deps.Bijections.syntax]
+    julia_version = "1.0.0"
 
 [[deps.Bzip2_jll]]
 deps = ["Artifacts", "LazyJLLWrappers", "Libdl"]
@@ -270,6 +329,16 @@ uuid = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 version = "1.20.0"
 
     [deps.Documenter.syntax]
+    julia_version = "1.6.0"
+
+[[deps.DocumenterCitations]]
+deps = ["AbstractTrees", "Bibliography", "Bijections", "Dates", "Documenter", "Logging", "Markdown", "MarkdownAST", "OrderedCollections", "SHA", "Unicode"]
+git-tree-sha1 = "5699464c66535cb99ad6ab075513cb215217b9f2"
+registries = "General"
+uuid = "daee34ce-89f3-4625-b898-19384cb65244"
+version = "1.5.0"
+
+    [deps.DocumenterCitations.syntax]
     julia_version = "1.6.0"
 
 [[deps.Downloads]]
@@ -612,6 +681,22 @@ version = "1.13.4"
     [deps.JSON.weakdeps]
     ArrowTypes = "31f734f8-188a-4ce0-8406-c8a06bd891cd"
     Serialization = "9e88b42a-f829-5b0c-bbe9-9e923198166b"
+
+[[deps.JSONSchema]]
+deps = ["Downloads", "JSON", "URIs"]
+git-tree-sha1 = "5864ebcd5d9c6966c35bc29e536c8b40d713c00c"
+registries = "General"
+uuid = "7d188eb4-7ad8-530c-ae41-71a32a6d4692"
+version = "1.6.0"
+
+    [deps.JSONSchema.extensions]
+    JSONSchemaJSON3Ext = "JSON3"
+
+    [deps.JSONSchema.syntax]
+    julia_version = "1.9.0"
+
+    [deps.JSONSchema.weakdeps]
+    JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
 
 [[deps.JlPaint]]
 deps = ["Cairo", "JLLWrappers", "JSON", "LazyJLLWrappers", "Luxor", "OpenBLAS32_jll", "RaceLine", "StaticArrays"]
@@ -1269,6 +1354,16 @@ weakdeps = ["SparseArrays"]
     [deps.Statistics.syntax]
     julia_version = "1.9.4"
 
+[[deps.StringEncodings]]
+deps = ["Libiconv_jll"]
+git-tree-sha1 = "b765e46ba27ecf6b44faf70df40c57aa3a547dcb"
+registries = "General"
+uuid = "69024149-9ee7-55f6-a4c4-859efe599b68"
+version = "0.3.7"
+
+    [deps.StringEncodings.syntax]
+    julia_version = "1.3.0"
+
 [[deps.StringManipulation]]
 deps = ["PrecompileTools", "StyledStrings"]
 git-tree-sha1 = "9e3a02d73a8f0a9be04e677dbef758aab40f8bea"
@@ -1371,6 +1466,15 @@ version = "1.11.0"
     [deps.Test.syntax]
     julia_version = "1.14.0"
 
+[[deps.TestItems]]
+git-tree-sha1 = "a6dd904babc04670c784f81b67957a3545271610"
+registries = "General"
+uuid = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
+version = "1.1.0"
+
+    [deps.TestItems.syntax]
+    julia_version = "1.0.0"
+
 [[deps.TimerOutputs]]
 deps = ["ExprTools", "PrettyTables", "Printf", "Tables"]
 git-tree-sha1 = "30350f9ca2e26d58ed7abab3461494d42e0c223e"
@@ -1394,6 +1498,26 @@ uuid = "3bb67fe8-82b1-5028-8e26-92a6c54297fa"
 version = "0.11.3"
 
     [deps.TranscodingStreams.syntax]
+    julia_version = "1.6.0"
+
+[[deps.Typst_jll]]
+deps = ["Artifacts", "JLLWrappers", "Libdl", "OpenSSL_jll"]
+git-tree-sha1 = "8dcc33a66d475012415a682c9eefbcf9fed57e26"
+registries = "General"
+uuid = "eb4b1da6-20f6-5c66-9826-fdb8ad410d0e"
+version = "0.15.1+0"
+
+    [deps.Typst_jll.syntax]
+    julia_version = "1.6.0"
+
+[[deps.URIs]]
+deps = ["Serialization"]
+git-tree-sha1 = "eb3b85ca904a1d1647b15acc091b113b8874b648"
+registries = "General"
+uuid = "5c2747f8-b7ea-4ff2-ba2e-563bfd36b1d4"
+version = "1.7.3"
+
+    [deps.URIs.syntax]
     julia_version = "1.6.0"
 
 [[deps.UUIDs]]
@@ -1480,6 +1604,16 @@ version = "1.6.0+0"
 
     [deps.Xorg_xtrans_jll.syntax]
     julia_version = "1.6.0"
+
+[[deps.YAML]]
+deps = ["Base64", "Dates", "Printf", "StringEncodings"]
+git-tree-sha1 = "8dbf6e221a110f5943d39b39d4aa0d0e0d169bdd"
+registries = "General"
+uuid = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
+version = "0.4.18"
+
+    [deps.YAML.syntax]
+    julia_version = "1.0.0"
 
 [[deps.Zlib_jll]]
 deps = ["Libdl"]
