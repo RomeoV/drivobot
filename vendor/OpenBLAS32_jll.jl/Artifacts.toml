@@ -1,0 +1,178 @@
+[[OpenBLAS32]]
+arch = "i686"
+git-tree-sha1 = "493e9e4e02229d0621d5a1e40329a8da344c1338"
+libc = "glibc"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "84ff214603b4678a9546abc6e5b42a6058dfdc9df681af4ffa94750b627e269e"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.i686-linux-gnu-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "x86_64"
+git-tree-sha1 = "6e5f732be84dd0646a05c1e02767c276188c34ce"
+libc = "glibc"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "8854de452d4bdd08f30d98776873b25e386ad2216d601b3915730287a3a4840f"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.x86_64-linux-gnu-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "aarch64"
+git-tree-sha1 = "1f9e8ebe5b814d96469b217dc1156579d5943332"
+libc = "glibc"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "8b999ab84aaa9de79b0d1de1dac9f42d199bc274dc3752ff9f2e1cb1a4ad7f0e"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.aarch64-linux-gnu-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "armv6l"
+call_abi = "eabihf"
+git-tree-sha1 = "fe1ecc3329ec4362b956d5d20b3de4dc37fdf15e"
+libc = "glibc"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "f384464840ac498a2b51dc5a61968abb7a10745cb72f655cc1ad2b793e01c31e"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.armv6l-linux-gnueabihf-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "armv7l"
+call_abi = "eabihf"
+git-tree-sha1 = "870b43f64ab0efc57150c556f453b88fdface377"
+libc = "glibc"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "7669f1b53a441c4cb1a9af8703f1edffae4b37f7180d5e744612a6bbe10e0274"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.armv7l-linux-gnueabihf-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "powerpc64le"
+git-tree-sha1 = "306452ad3cbf43f7e1d8f53dfc0fc0ef6c2753c8"
+libc = "glibc"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "50ba6610d976e955db02a873f8a2f7bbabcfc62e799c87fd40a9ab2453dc358d"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.powerpc64le-linux-gnu-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "riscv64"
+git-tree-sha1 = "af0d45cdf20302efce6df23be1de7e1ce08fc5d7"
+libc = "glibc"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "1d4238c6ed168526692877de8089e19af908cab562f6a15fc196d990ff628ecb"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.riscv64-linux-gnu-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "i686"
+git-tree-sha1 = "64e2a05ca6159130d8d91b800f8fc85e3e13479a"
+libc = "musl"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "5d6ffb739e51a9270ce2d611ee90f1a15b7238b027a048da6a98c8a5360ab87a"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.i686-linux-musl-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "x86_64"
+git-tree-sha1 = "b66245a1c1ee1d9e30d1a29db87c5bfdb9ce1cd2"
+libc = "musl"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "eafb98fcccc1f030d3b3e30d6591f331da01fb447b0ed23c907161f7348c6703"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.x86_64-linux-musl-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "aarch64"
+git-tree-sha1 = "6c1a61791919f4d6aebbe1d72f70b6cfc83c246f"
+libc = "musl"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "6195e95c2217f0d1a7580bb52723fd9c4a2aa6fc09b53f820ce2a2706b92f9e3"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.aarch64-linux-musl-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "armv6l"
+call_abi = "eabihf"
+git-tree-sha1 = "75780bb4418609570a3fa93b95c739874dc72ddb"
+libc = "musl"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "23e90c2a6bbd58adf6052bd67fb3ed2bd070a8b8abac8a95e3c7580594f7cdca"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.armv6l-linux-musleabihf-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "armv7l"
+call_abi = "eabihf"
+git-tree-sha1 = "6092183a962ff278ad4230af1131afa65693a447"
+libc = "musl"
+libgfortran_version = "5.0.0"
+os = "linux"
+
+    [[OpenBLAS32.download]]
+    sha256 = "fdcb507943e10a0b79df5945e7c0b819a9eb88077f58809ffa039b35689a52ce"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.armv7l-linux-musleabihf-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "x86_64"
+git-tree-sha1 = "8a444f3459943bcdf2443dd5d79e8a052576d8e6"
+libgfortran_version = "5.0.0"
+os = "macos"
+
+    [[OpenBLAS32.download]]
+    sha256 = "a580444fdff82faf5d027da49efc392e66bd80dcd80fbd9bea43f92b792bf3fe"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.x86_64-apple-darwin-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "aarch64"
+git-tree-sha1 = "c732f0efbdcb13997682ea0ee352093f2530b02b"
+libgfortran_version = "5.0.0"
+os = "macos"
+
+    [[OpenBLAS32.download]]
+    sha256 = "cd0b75236897671902f65dd7ff243d9a6ecb22a2129397a456f6025ee76b536d"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.aarch64-apple-darwin-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "x86_64"
+git-tree-sha1 = "cf207c8908f42afd96bb075eba0ca115eb335d2c"
+libgfortran_version = "5.0.0"
+os = "freebsd"
+
+    [[OpenBLAS32.download]]
+    sha256 = "ff32dfae29f69a1638df7ed4fefe7c6944a2dcf5d890807cfe8e61573cacdc72"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.x86_64-unknown-freebsd-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "aarch64"
+git-tree-sha1 = "ca62bf166d406d41831157353d34700e8f818b58"
+libgfortran_version = "5.0.0"
+os = "freebsd"
+
+    [[OpenBLAS32.download]]
+    sha256 = "6fa71d11637cef0d3f075b2c644a3cce1c5089f04eee3289fa0a45366523f7ad"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.aarch64-unknown-freebsd-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "i686"
+git-tree-sha1 = "0480b19d896cf87b65fdf1a597b94af8cfaec123"
+libgfortran_version = "5.0.0"
+os = "windows"
+
+    [[OpenBLAS32.download]]
+    sha256 = "1032d17b5b68f0fb815987679fda4870c448940f15689c2439122d0c81cc556a"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.i686-w64-mingw32-libgfortran5.tar.gz"
+[[OpenBLAS32]]
+arch = "x86_64"
+git-tree-sha1 = "10f0163a0878cdc18e29a2d56bda06c4d5a6c3ae"
+libgfortran_version = "5.0.0"
+os = "windows"
+
+    [[OpenBLAS32.download]]
+    sha256 = "8571ce399b4c45672334a0e7d9be5ca3e384fd49f4b010404462ffd5a27d72e9"
+    url = "https://github.com/JuliaBinaryWrappers/OpenBLAS32_jll.jl/releases/download/OpenBLAS32-v0.3.34+2/OpenBLAS32.v0.3.34.x86_64-w64-mingw32-libgfortran5.tar.gz"
