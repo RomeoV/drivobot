@@ -88,7 +88,7 @@ setInterval(() => {
     for (const l of lines) {
       const m = /^frame (\d+) ms, (\d+) fps|^lap ([\d.]+) s, step (\d+)( rejected)?, (\d+) ms, (\d+) ms in all(, done)?/.exec(l);
       if (m?.[1]) report = `${m[1]} ms per frame, ${m[2]} fps`;
-      else if (m) plan = [`Racing line: ${m[3]} s lap${m[8] ? ", converged" : "…"}`, `${m[4]} SCP steps · ${m[7]} ms planning · ${m[6]} ms last step`];
+      else if (m) plan = [`Racing line: ${m[3]} s lap${m[8] ? ", converged" : "…"}`, `${m[4]} iterations · ${m[7]} ms planning · ${m[6]} ms last step`];
       else if (l.startsWith("ui ")) controls(JSON.parse(l.slice(3)));
     }
   }
