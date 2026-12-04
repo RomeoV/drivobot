@@ -38,7 +38,8 @@ function diag!(dest::AbstractVector{T}, src::AbstractMatrix{T}) where T
     end
 end
 get_tril_to_full(csc::SparseMatrixCSC{Tv,Ti}) where {Tv, Ti} = get_tril_to_full(Tv,csc)
-function get_tril_to_full(T,csc::SparseMatrixCSC{Tv,Ti}) where {Tv,Ti<:Integer}
+# ::Type{T}, not T: a bare type argument is not specialized on, and `Vector{T}` would be built at run time (--trim)
+function get_tril_to_full(::Type{T},csc::SparseMatrixCSC{Tv,Ti}) where {T,Tv,Ti<:Integer}
     cscind = SparseMatrixCSC{Int,Ti}(Symmetric(
         SparseMatrixCSC{Int,Ti}(csc.m,csc.n,csc.colptr,csc.rowval,collect(1:nnz(csc))),:L))
     return SparseMatrixCSC{T,Ti}(
