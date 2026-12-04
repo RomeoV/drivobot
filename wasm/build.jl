@@ -7,7 +7,7 @@ track(w) = Track(V2[(0, 0), (140, 0), (170, 20), (160, 50), (100, 60), (80, 90),
 nlplap(w::Float64) = (pl = NLPPlanner(track(w), Params()); RaceLine.step!(pl); laptime(pl))
 
 blas_threads(::Int32) = nothing   # one thread in Wasm (MadNLP sets BLAS's)
-const CONFIG = WasmCodegen.Config(host = :wasi, import_libraries = ["page"], on_unsupported = :trap, trim = :unsafe,
+const CONFIG = WasmCodegen.Config(host = :wasi, import_libraries = ["page"], optimize = `-O2`, on_unsupported = :trap, trim = :unsafe,
     foreign_functions = [(:lbt_set_num_threads, "libblastrampoline.so.5") => blas_threads])
 # what may trap: only the formatting of SparseArrays' index-overflow error message (throwTi)
 const TRAPS_ALLOWED = ["print"]
