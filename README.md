@@ -14,7 +14,7 @@ and reads touch input from evdev.
   interrupts the solve. The page boots the kernel on 2 CPUs; that needs a cross-origin isolated
   page, which the service worker provides (its responses carry COOP/COEP; a first visit reloads once). The page's controls (the
   objective: which smoothness term to trade against lap time; grip μg, acceleration, braking, and
-  the time vs smoothness weight log₁₀ λ) replan it live, warm-started from the current line: all of
+  the lap time weight log₁₀ λ against smoothness) replan it live, warm-started from the current line: all of
   them are parameters of the one model (`RaceLine.retarget!`).
   `jlpaint --png out.png` paints a scripted track, plans it and replans it with less grip, without a framebuffer.
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress

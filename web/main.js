@@ -90,6 +90,7 @@ setInterval(() => {
       if (m?.[1]) report = `${m[1]} ms per frame, ${m[2]} fps`;
       else if (m) plan = [`Racing line: ${m[3]} s lap${m[8] ? ", converged" : "…"}`, `${m[4]} iterations · ${m[7]} ms planning · ${m[6]} ms last step`];
       else if (l.startsWith("ui ")) controls(JSON.parse(l.slice(3)));
+      else if (l) console.warn(`app: ${l}`);
     }
   }
 })().catch(fail);
@@ -100,28 +101,19 @@ setInterval(() => {
 const stdin = app.stdin.getWriter();
 const send = (line) => stdin.write(line + "\n").catch(fail);
 function controls({ params, ui }) {
-  const box = document.getElementById("controls");
-  box.replaceChildren();
-  for (const [name, { label: text, options, min, max }] of Object.entries(ui)) {
-    const label = Object.assign(document.createElement("label"), { htmlFor: name });
-    let input, show;
-    if (options) {
-      input = Object.assign(document.createElement("select"), { id: name });
-      input.append(...options.map((o) => Object.assign(document.createElement("option"), { value: o, textContent: o })));
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const update = () => send(JSON.stringify(params));
+  document.getElementById("controls").replaceChildren(...Object.entries(ui).map(([name, { label, options, min, max }]) => {
+    if (options) {   // a dropdown
+      const input = el("select", { id: name, onchange: () => { params[name] = input.value; update(); } }, ...options.map((o) => el("option", { value: o }, o)));
       input.value = params[name];
-      show = () => label.textContent = text;
-      input.addEventListener("change", () => { params[name] = input.value; send(JSON.stringify(params)); });
-    } else {
-      input = Object.assign(document.createElement("input"), { type: "range", id: name, min, max, step: "any", value: params[name] });
-      show = () => label.textContent = `${text} ${(+params[name]).toPrecision(3)}`;
-      input.addEventListener("input", () => { params[name] = +input.value; show(); send(JSON.stringify(params)); });
+      return el("label", { className: "field" }, el("span", {}, label), input);
     }
+    const out = el("output", { htmlFor: name }), show = () => out.value = (+params[name]).toPrecision(3);   // a slider and its value
+    const input = el("input", { type: "range", id: name, min, max, step: "any", value: params[name], oninput: () => { params[name] = +input.value; show(); update(); } });
     show();
-    box.append(label, input);
-  }
-  const clear = Object.assign(document.createElement("button"), { id: "clear", textContent: "Clear" });
-  clear.addEventListener("click", () => send("clear"));
-  box.append(clear);
+    return el("label", { className: "field" }, el("span", {}, `${label} `, out), input);
+  }), el("button", { id: "clear", onclick: () => send("clear") }, "Clear"));
 }
 (async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })().catch(fail);
 app.ended.then((e) => { exited = true; log(`App exited after ${secs()} s (${JSON.stringify(e)}): ${errors}`); }, fail);

@@ -82,7 +82,7 @@ const UI = (   # how the page renders each field: a dropdown (options) or a slid
     grip = (label = "grip μg, m/s²", min = 3, max = 20),
     acceleration = (label = "acceleration, m/s²", min = 1, max = 15),
     braking = (label = "braking, m/s²", min = 2, max = 15),
-    time_vs_smoothness = (label = "time vs smoothness, log₁₀ λ", min = -1, max = 3))
+    time_vs_smoothness = (label = "lap time weight, log₁₀ λ", min = -1, max = 3))
 function planner_params(p::Params)
     o = Symbol(p.objective)
     return RaceLine.Params(μg = p.grip, a_drive = p.acceleration, a_brake = p.braking, λ = exp10(p.time_vs_smoothness),
@@ -113,7 +113,7 @@ function poll!(pg::Page, params::Params)   # the latest params from the page (or
         if line == "clear"
             clear = true
         else
-            params = try JSON.parse(line, Params) catch; println(Core.stderr, "jlpaint: ignored settings: ", line); params end
+            params = try JSON.parse(line, Params) catch; say(string("ignored settings: ", line, "\n")); params end   # (the page warns)
         end
     end
     return params, clear
@@ -353,8 +353,8 @@ function run_png(path::String)
     end
     a.tr === nothing && (say("no track\n"); return Cint(1))
     converge!(a)
-    q = a.params                                           # then a slider: less grip, replanned
-    settings!(a, Params(q.objective, 6.0, q.acceleration, q.braking, q.time_vs_smoothness))
+    line = replace(JSON.json(a.params), r"\"grip\":[^,]*" => "\"grip\":6")   # then a slider, as the page sends it: less grip, replanned
+    settings!(a, JSON.parse(line, Params))
     converge!(a)
     write_to_png(a.ctx.surface, path)
     return Cint(0)

@@ -107,7 +107,7 @@ try {
 
     const lap = async () => +(/Racing line: ([\d.]+) s lap/.exec(await status())?.[1] ?? NaN);
     const lap0 = await lap();
-    const replanned = planned && await page.locator("#grip").fill("5").then(() => page.waitForFunction((t) => {
+    const replanned = planned && await page.locator("#grip").fill("5", { timeout: 5000 }).catch((e) => console.log(`slider: ${e.message.split("\n")[0]}`)).then(() => page.waitForFunction((t) => {
       const m = /Racing line: ([\d.]+) s lap.*converged/.exec(document.getElementById("status").textContent);
       return m && +m[1] > t + 0.5;
     }, lap0, { timeout: 30_000 })).then(() => true, () => false);
