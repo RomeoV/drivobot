@@ -6,7 +6,6 @@ version = "0.1.0"
 Clarabel = "61c947e1-3e6d-4ee4-985a-eec8c727bd6e"
 ExaModels = "1037b233-b668-4ce9-9b63-f9f681f55dd2"
 MadNLP = "2621e9c9-9eb4-46b1-8089-e8c72242dfb6"
-QDLDL = "bfc457fd-c171-5ab7-bd9e-d5dbfc242d63"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
@@ -16,7 +15,6 @@ Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 Clarabel = {path = "../vendor/Clarabel.jl"}
 ExaModels = {path = "../vendor/ExaModels.jl"}
 MadNLP = {path = "../vendor/MadNLP.jl"}
-QDLDL = {path = "../vendor/QDLDL.jl"}
 
 [compat]
 StaticArrays = "1"

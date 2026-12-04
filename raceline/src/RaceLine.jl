@@ -19,7 +19,7 @@ module RaceLine
 using LinearAlgebra, SparseArrays, StaticArrays
 import Clarabel
 using ExaModels: ExaModels, ExaCore, ExaModel, add_var, add_con, add_con!, add_obj, add_par, set_value!, solution
-import MadNLP, QDLDL
+import MadNLP
 
 export Track, Params, Planner, NLPPlanner, BandedKKT, step!, solve!, retarget!, positions, speeds, laptime
 
@@ -343,7 +343,6 @@ end
 
 solve!(pl::AbstractPlanner) = (while !pl.done; step!(pl); end; pl)
 
-include("qdldl.jl")
 include("nlp.jl")
 
 end # module

@@ -860,7 +860,7 @@ version = "1.11.0"
     julia_version = "1.14.0"
 
 [[deps.RaceLine]]
-deps = ["Clarabel", "ExaModels", "LinearAlgebra", "MadNLP", "QDLDL", "SparseArrays", "StaticArrays", "Test"]
+deps = ["Clarabel", "ExaModels", "LinearAlgebra", "MadNLP", "SparseArrays", "StaticArrays", "Test"]
 path = "../raceline"
 uuid = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 version = "0.1.0"

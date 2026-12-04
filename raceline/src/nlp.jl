@@ -1,4 +1,4 @@
-# The racing line as one nonlinear program, modeled in ExaModels and solved by MadNLP (QDLDL).
+# The racing line as one nonlinear program, modeled in ExaModels and solved by MadNLP (LDLFactorizations).
 # Unlike the SCP (RaceLine.jl), the centerline, the normal offset, the finite differences and
 # the nonconvex limits are written down as they are; the solver sees the exact problem.
 
@@ -53,17 +53,17 @@ end
 
 limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ]
 
-"MadNLP with sparse callbacks and KKT system, QDLDL, every type fixed at compile time (for --trim)."
+"MadNLP with sparse callbacks and KKT system, LDLFactorizations (pure Julia), every type fixed at compile time (for --trim)."
 function nlp_solver(m; tol = 1e-6, print_level = MadNLP.ERROR)
     M = MadNLP
     barrier = M.MonotoneUpdate(tol, 10.0)
     opt = M.MadNLPOptions{Float64}(tol = tol, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
-                                   linear_solver = QDLDLSolver, print_level = print_level, barrier = barrier)
-    options = (interior_point = opt, linear_solver = QDLDLOptions(),
+                                   linear_solver = M.LDLSolver, print_level = print_level, barrier = barrier)
+    options = (interior_point = opt, linear_solver = M.LDLFactorizationsOptions(),
                iterative_refinement = M.default_options(M.RichardsonIterator, tol),
                logger = M.MadNLPLogger(print_level = print_level, file_print_level = print_level),
                intermediate_callback = M.NoUserCallback())
-    return M.MadNLPSolver(m, options, M.SparseCallback, M.SparseKKTSystem, QDLDLSolver, M.RichardsonIterator,
+    return M.MadNLPSolver(m, options, M.SparseCallback, M.SparseKKTSystem, M.LDLSolver, M.RichardsonIterator,
                           M.InertiaAuto, M.ExactHessian, M.MakeParameter, M.EnforceEquality; barrier)
 end
 
@@ -102,7 +102,8 @@ function step!(pl::NLPPlanner)
     pl.iters += r.iter - k0
     pl.done = true
     if !(r.status in (MadNLP.SOLVE_SUCCEEDED, MadNLP.SOLVED_TO_ACCEPTABLE_LEVEL))
-        pl.solver = nlp_solver(pl.m)   # from the model's start, the last good line
+        pl.solver.status = MadNLP.INITIAL   # cold: from the model's start, the last good line
+        pl.solver.barrier.mu_init = 0.1
         return false
     end
     pl.θ, pl.n = solution(r, pl.v.θ), solution(r, pl.v.n)
