@@ -1,4 +1,4 @@
-# The racing line as one nonlinear program, modeled in ExaModels and solved by MadNLP (MUMPS).
+# The racing line as one nonlinear program, modeled in ExaModels and solved by MadNLP (QDLDL).
 # Unlike the SCP (RaceLine.jl), the centerline, the normal offset, the finite differences and
 # the nonconvex limits are written down as they are; the solver sees the exact problem.
 
@@ -17,6 +17,7 @@ function raceline_model(tr::Track, prm::Params, θ0, n0, J0, s0)
     c, θ = add_var(c, N; start = θ0, lvar = [k == 1 ? 0.0 : -Inf for k in 1:N], uvar = [k == 1 ? 0.0 : Inf for k in 1:N])
     c, n = add_var(c, N; start = n0, lvar = -tr.w / 2, uvar = tr.w / 2)
     c, σ = add_var(c, 1; start = [σ0], lvar = 1e-3)           # s = T² = s0 σ
+    c, P = add_par(c, limits(prm))                            # replanning sets these, see retarget!
     c, cx = add_var(c, N; start = [d[1][1] for d in cd]); c, cy = add_var(c, N; start = [d[1][2] for d in cd])
     c, tx = add_var(c, N; start = [d[2][1] for d in cd]); c, ty = add_var(c, N; start = [d[2][2] for d in cd])
     c, px = add_var(c, N; start = [q[1] for q in p0]);    c, py = add_var(c, N; start = [q[2] for q in p0])
@@ -37,30 +38,32 @@ function raceline_model(tr::Track, prm::Params, θ0, n0, J0, s0)
     ax(m, k, p) = N^2 * (px[m] - 2px[k] + px[p]); ay(m, k, p) = N^2 * (py[m] - 2py[k] + py[p])
     s = s0 * σ[1]
     # grip: ‖a‖ ≤ μg s;  drive/brake: -a_brake s ≤ v·a/‖v‖ ≤ a_drive s
-    c, _ = add_con(c, (ax(m, k, p)^2 + ay(m, k, p)^2) / (prm.μg * s0)^2 - σ[1]^2 for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    c, _ = add_con(c, (ax(m, k, p)^2 + ay(m, k, p)^2) / (P[1] * s0)^2 - σ[1]^2 for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
     g(k, m, p) = (vx(m, p) * ax(m, k, p) + vy(m, p) * ay(m, k, p)) / sqrt(vx(m, p)^2 + vy(m, p)^2)
-    c, _ = add_con(c, g(k, m, p) / s0 - prm.a_drive * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
-    c, _ = add_con(c, -g(k, m, p) / s0 - prm.a_brake * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    c, _ = add_con(c, g(k, m, p) / s0 - P[2] * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    c, _ = add_con(c, -g(k, m, p) / s0 - P[3] * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
     # progress only forward, around once
     c, _ = add_con(c, θ[q] - θ[k] + w for (k, q, w) in [(k, mod1(k + 1, N), Float64(k == N)) for k in 1:N]; lcon = 0.0, ucon = Inf)
     # jerk Σ‖D₃p‖² / (N J₀) + λ σ
     j3(q, m2, m, p, p2) = N^3 * (-0.5q[m2] + q[m] - q[p] + 0.5q[p2])
     c, _ = add_obj(c, (j3(px, m2, m, p, p2)^2 + j3(py, m2, m, p, p2)^2) / (N * J0) / N for (k, m2, m, p, p2) in nb)
-    c, _ = add_obj(c, prm.λ * σ[1] for _ in 1:1)
-    return ExaModel(c), (; θ, n, σ)
+    c, _ = add_obj(c, P[4] * σ[1] for _ in 1:1)
+    return ExaModel(c), (; θ, n, σ, P)
 end
 
-"MadNLP with sparse callbacks and KKT system, MUMPS, every type fixed at compile time (for --trim)."
+limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ]
+
+"MadNLP with sparse callbacks and KKT system, QDLDL, every type fixed at compile time (for --trim)."
 function nlp_solver(m; tol = 1e-6, print_level = MadNLP.ERROR)
     M = MadNLP
     barrier = M.MonotoneUpdate(tol, 10.0)
     opt = M.MadNLPOptions{Float64}(tol = tol, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
-                                   linear_solver = M.MumpsSolver, print_level = print_level, barrier = barrier)
-    options = (interior_point = opt, linear_solver = M.MumpsOptions(),
+                                   linear_solver = QDLDLSolver, print_level = print_level, barrier = barrier)
+    options = (interior_point = opt, linear_solver = QDLDLOptions(),
                iterative_refinement = M.default_options(M.RichardsonIterator, tol),
                logger = M.MadNLPLogger(print_level = print_level, file_print_level = print_level),
                intermediate_callback = M.NoUserCallback())
-    return M.MadNLPSolver(m, options, M.SparseCallback, M.SparseKKTSystem, M.MumpsSolver, M.RichardsonIterator,
+    return M.MadNLPSolver(m, options, M.SparseCallback, M.SparseKKTSystem, QDLDLSolver, M.RichardsonIterator,
                           M.InertiaAuto, M.ExactHessian, M.MakeParameter, M.EnforceEquality; barrier)
 end
 
@@ -68,39 +71,51 @@ end
 """
     NLPPlanner(tr, prm)
 
-The planner interface of `Planner`, on the NLP: one `step!` is one full MadNLP solve, warm-started
-from the current line, so a `retarget!` replans from there.
+The planner interface of `Planner`, on the NLP: one `step!` is one full MadNLP solve. The model and
+the solver are kept: `retarget!` sets the model's parameters, and the next solve starts from the
+last one's primal and dual point with a small barrier parameter, so replanning after a small change
+takes a few iterations.
 """
-mutable struct NLPPlanner <: AbstractPlanner
+mutable struct NLPPlanner{M,V,S} <: AbstractPlanner
     tr::Track; prm::Params
     θ::Vector{Float64}; n::Vector{Float64}; s::Float64
     J0::Float64; s0::Float64
     iters::Int; done::Bool
+    m::M; v::V; solver::S
 end
+
+const MU_WARM = 1e-4   # the barrier parameter a warm-started solve starts from
 
 function NLPPlanner(tr::Track, prm::Params = Params())
     θ, _ = speed_profile(tr, prm)
     n = zeros(prm.N)
     J, s = exact(positions(tr, θ, n), prm)
-    return NLPPlanner(tr, prm, θ, n, s, J / prm.N, s, 0, false)
+    m, v = raceline_model(tr, prm, θ, n, J / prm.N, s)
+    return NLPPlanner(tr, prm, θ, n, s, J / prm.N, s, 0, false, m, v, nlp_solver(m))
 end
 
-"One solve. Returns true if it converged; otherwise the line is kept."
+"One solve. Returns true if it converged; otherwise the line is kept, and the next solve starts cold."
 function step!(pl::NLPPlanner)
     pl.done && return false
-    m, v = raceline_model(pl.tr, pl.prm, pl.θ, pl.n, pl.J0, pl.s0)
-    r = MadNLP.solve!(nlp_solver(m))
-    pl.iters += r.iter
+    k0 = pl.solver.cnt.k              # MadNLP counts on across re-solves
+    r = MadNLP.solve!(pl.solver)
+    pl.iters += r.iter - k0
     pl.done = true
-    r.status in (MadNLP.SOLVE_SUCCEEDED, MadNLP.SOLVED_TO_ACCEPTABLE_LEVEL) || return false
-    pl.θ, pl.n = solution(r, v.θ), solution(r, v.n)
-    pl.s = pl.s0 * solution(r, v.σ)[1]
+    if !(r.status in (MadNLP.SOLVE_SUCCEEDED, MadNLP.SOLVED_TO_ACCEPTABLE_LEVEL))
+        pl.solver = nlp_solver(pl.m)   # from the model's start, the last good line
+        return false
+    end
+    pl.θ, pl.n = solution(r, pl.v.θ), solution(r, pl.v.n)
+    pl.s = pl.s0 * solution(r, pl.v.σ)[1]
+    copyto!(pl.m.meta.x0, r.solution)  # the next solve starts here
+    pl.solver.barrier.mu_init = MU_WARM
     return true
 end
 
 function retarget!(pl::NLPPlanner, prm::Params)
     prm.N == pl.prm.N || throw(ArgumentError("retarget!: N must not change"))
     pl.prm = prm
+    set_value!(pl.m, pl.v.P, limits(prm))
     pl.s = exact(positions(pl.tr, pl.θ, pl.n), prm)[2]
     pl.iters, pl.done = 0, false
     return pl

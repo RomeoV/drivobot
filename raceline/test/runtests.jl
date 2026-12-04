@@ -50,6 +50,6 @@ end
     T0 = laptime(nl)
     retarget!(nl, Params(λ = 10.0, μg = 6.0))
     @test !nl.done && laptime(nl) > T0                 # the same line, rescaled to the new limit
-    @test RaceLine.step!(nl)
+    @test RaceLine.step!(nl) && nl.iters < 25            # warm: from the last primal-dual point
     @test laptime(nl) ≈ laptime(solve!(Planner(demo_track(), Params(λ = 10.0, μg = 6.0)))) rtol = 0.02
 end

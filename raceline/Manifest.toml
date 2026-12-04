@@ -4,7 +4,7 @@ environment_id = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 environment_name = "RaceLine"
 julia_version = "1.14.0-beta2"
 manifest_format = "2.2"
-project_hash = "41422bb3d0523ba28335e75059c2e5bba6b00e2f"
+project_hash = "8bca382dfb27c5db10be02b22a375b4a20cae2a7"
 
 [[deps.AMD]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse_jll"]
@@ -511,7 +511,7 @@ version = "1.11.0"
     julia_version = "1.14.0"
 
 [[deps.RaceLine]]
-deps = ["Clarabel", "ExaModels", "LinearAlgebra", "MadNLP", "SparseArrays", "StaticArrays", "Test"]
+deps = ["Clarabel", "ExaModels", "LinearAlgebra", "MadNLP", "QDLDL", "SparseArrays", "StaticArrays", "Test"]
 path = "."
 uuid = "7d3f0c1e-2a4b-4c8e-9f6a-1b2c3d4e5f60"
 version = "0.1.0"
