@@ -14,6 +14,9 @@ function __init__()
     )
 
     JLLWrappers.@generate_init_footer()
+    # Patched: not with JLLWRAPPERS_LAZY=1. Forwarding loads libblastrampoline, and with it
+    # OpenBLAS64 too, into every program that imports this; MadNLP forwards when MUMPS is used.
+    get(ENV, "JLLWRAPPERS_LAZY", "") == "1" ||
         try
         ccall((:lbt_forward, libblastrampoline_jll.libblastrampoline), Int32,
               (Cstring, Int32, Int32, Cstring),
