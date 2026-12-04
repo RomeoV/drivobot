@@ -1,7 +1,7 @@
 """
 A tiny paint app: Cairo (strokes) and Luxor (the UI) draw into a buffer whose changed rows
 are written to `/dev/fb0`; touch/mouse comes from evdev. Prints its frame time once a second.
-Drag to paint, tap the red bar to clear. A stroke that closes on itself becomes a racetrack, and
+Drag to paint; the page's clear button clears. A stroke that closes on itself becomes a racetrack, and
 its racing line is planned live (RaceLine) on a thread of its own, so drawing never waits for a
 solve: one NLP solve (ExaModels + MadNLP) per job, sent back to the UI as a `Plan`, drawn, and printed on stdout.
 Settings (`Params`, immutable) are edited with HTML controls on the page: JSON over stdin/stdout, see `Page`.
@@ -71,19 +71,30 @@ end
 
 # --- Settings, edited on the web page: no parsing code, JSON.jl maps them to and from JSON ---
 JSON.@kwarg struct Params   # immutable: the page sends all fields, JSON.parse makes a new value
-    thickness::Float64 = 18.0
-    grip::Float64 = 9.81        # m/s², the largest total acceleration (μg)
-    braking::Float64 = 8.0      # m/s², the largest deceleration
-    time_vs_jerk::Float64 = 1.0 # log₁₀ λ: the weight of lap time against jerk
+    objective::String = "jerk"         # the smoothness term (RaceLine.OBJECTIVES)
+    grip::Float64 = 9.81               # m/s², the largest total acceleration (μg)
+    acceleration::Float64 = 4.0        # m/s², the largest forward acceleration
+    braking::Float64 = 8.0             # m/s², the largest deceleration
+    time_vs_smoothness::Float64 = 1.0  # log₁₀ λ: the weight of lap time against smoothness
 end
-const UI = (thickness = (min = 2, max = 60), grip = (min = 3, max = 20), braking = (min = 2, max = 15),
-            time_vs_jerk = (min = -1, max = 3))   # how the page renders each field (a slider)
-planner_params(p::Params) = RaceLine.Params(μg = p.grip, a_brake = p.braking, λ = exp10(p.time_vs_jerk))
+const UI = (   # how the page renders each field: a dropdown (options) or a slider (min, max)
+    objective = (label = "objective", options = [String(o) for o in RaceLine.OBJECTIVES]),
+    grip = (label = "grip μg, m/s²", min = 3, max = 20),
+    acceleration = (label = "acceleration, m/s²", min = 1, max = 15),
+    braking = (label = "braking, m/s²", min = 2, max = 15),
+    time_vs_smoothness = (label = "time vs smoothness, log₁₀ λ", min = -1, max = 3))
+function planner_params(p::Params)
+    o = Symbol(p.objective)
+    return RaceLine.Params(μg = p.grip, a_drive = p.acceleration, a_brake = p.braking, λ = exp10(p.time_vs_smoothness),
+                           objective = o in RaceLine.OBJECTIVES ? o : :jerk)
+end
+const STROKE = 18.0   # px, the paint stroke's width
 
 say(s::String) = @ccall write(1::Cint, s::Cstring, sizeof(s)::Csize_t)::Cssize_t  # raw: no event loop flushes Julia's stdout
 
 # The page, over the app's stdin/stdout: on startup the app prints `ui {"params":…,"ui":…}`; the page
-# renders a control per field and, on each edit, sends all the params as one JSON line.
+# renders a control per field and, on each edit, sends all the params as one JSON line; its clear
+# button sends the line `clear`.
 struct Page
     buf::Vector{UInt8}; chunk::Vector{UInt8}
 end
@@ -92,15 +103,20 @@ function Page(params::Params)
     say(string("ui ", JSON.json((params = params, ui = UI)), "\n"))
     return Page(UInt8[], zeros(UInt8, 4096))
 end
-function poll!(pg::Page, params::Params)   # the latest params from the page (or these)
+function poll!(pg::Page, params::Params)   # the latest params from the page (or these), and whether to clear
     while (n = @ccall read(0::Cint, pg.chunk::Ptr{UInt8}, length(pg.chunk)::Csize_t)::Cssize_t) > 0
         append!(pg.buf, view(pg.chunk, 1:n))
     end
+    clear = false
     while (i = findfirst(==(UInt8('\n')), pg.buf)) !== nothing
         line = String(pg.buf[1:i-1]); deleteat!(pg.buf, 1:i)
-        params = try JSON.parse(line, Params) catch; println(Core.stderr, "jlpaint: ignored settings: ", line); params end
+        if line == "clear"
+            clear = true
+        else
+            params = try JSON.parse(line, Params) catch; println(Core.stderr, "jlpaint: ignored settings: ", line); params end
+        end
     end
-    return params
+    return params, clear
 end
 
 # --- The planner thread. With two threads (JULIA_NUM_THREADS=1,1: the UI on the interactive one)
@@ -162,13 +178,12 @@ function planner(jobs::Channel{Job}, plans::Channel{Plan})
 end
 
 # --- The app: strokes with Cairo, the UI with Luxor, all drawn straight into the frame ---
-# Only what changes is redrawn: a stroke segment, and the bar (copied back from a cached image,
-# then the star on top); `dirty` tracks the rows to write to the framebuffer.
+# Only what changes is redrawn: a stroke segment, or the racing line over the cached track;
+# `dirty` tracks the rows to write to the framebuffer.
 mutable struct App
     w::Int; h::Int
     frame::Matrix{UInt32}; ctx::CairoContext   # the screen; layout matches the framebuffer
     lux::L.Drawing                             # Luxor's current drawing, drawing into ctx
-    barimg::Matrix{UInt32}                     # the bar without the star, rendered once
     trackimg::Matrix{UInt32}                   # the screen with the track, without the line: once a track (0×0: stale)
     params::Params
     last::Union{Nothing,Tuple{Float64,Float64}}
@@ -184,28 +199,29 @@ function App(w::Int, h::Int, params::Params = Params())
     ctx = CairoContext(CairoImageSurface(frame, Cairo.FORMAT_RGB24; flipxy = false))
     lux = L.Drawing(w, h, :image)               # becomes Luxor's current drawing; point it at our frame
     lux.surface, lux.cr = ctx.surface, ctx
-    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing, 0, nothing,
+    a = App(w, h, frame, ctx, lux, zeros(UInt32, 0, 0), params, nothing, 1:0, V2[], nothing, 0, nothing,
             Channel{Job}(Inf), Channel{Plan}(16))
     Threads.@spawn :default planner(a.jobs, a.plans)
     background!(a)
-    a.barimg = a.frame[:, 1:bar(a)]
     return a
 end
 
-bar(a::App) = max(a.h ÷ 10, 40)
 hue(t) = (0.5 + 0.5sin(t), 0.5 + 0.5sin(t + 2.1), 0.5 + 0.5sin(t + 4.2))
 touch!(a::App, lo, hi) =
     a.dirty = isempty(a.dirty) ? (clamp(lo, 1, a.h):clamp(hi, 1, a.h)) : (clamp(min(first(a.dirty), lo), 1, a.h):clamp(max(last(a.dirty), hi), 1, a.h))
 flush!(a::App) = ccall((:cairo_surface_flush, Cairo.libcairo), Cvoid, (Ptr{Cvoid},), a.ctx.surface.ptr)
 mark_dirty!(a::App) = ccall((:cairo_surface_mark_dirty, Cairo.libcairo), Cvoid, (Ptr{Cvoid},), a.ctx.surface.ptr)
 
-function background!(a::App)  # the whole screen: background, Julia logo, the bar
+function background!(a::App)  # the whole screen: background, Julia logo
     set_source_rgb(a.ctx, 0.07, 0.07, 0.1); paint(a.ctx)
     L.gsave(); L.translate(a.w - 100, a.h - 70); L.scale(0.28); L.julialogo(bodycolor = L.Colors.RGB(0.9, 0.9, 0.9)); L.grestore()
-    b = bar(a)
-    L.sethue(0.75, 0.19, 0.19)
-    L.box(L.Point(a.w / 2, b / 2), a.w - 8, b - 8, [12.0, 12.0, 12.0, 12.0]; action = :fill)
     flush!(a); touch!(a, 1, a.h)
+end
+
+"Clears the screen, the stroke and the track (stopping the planner)."
+function clear!(a::App)
+    background!(a); a.last = nothing; empty!(a.stroke)
+    a.tr === nothing || (track!(a, nothing); submit!(a, nothing; stop = true))
 end
 
 "A stroke is a loop if it is long and ends near where it started; then it becomes the track."
@@ -279,32 +295,22 @@ function plan!(a::App)
 end
 
 function step!(a::App, p::Pointer, t::Float64)
-    active = p.down || p.pressed
-    p.pressed = false
-    if active && p.y < bar(a)
-        background!(a); a.last = nothing; empty!(a.stroke)
-        a.tr === nothing || (track!(a, nothing); submit!(a, nothing; stop = true))
-    elseif active
+    if p.down || p.pressed
         c = a.ctx
-        set_source_rgb(c, hue(t)...); set_line_width(c, a.params.thickness); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
+        set_source_rgb(c, hue(t)...); set_line_width(c, STROKE); set_line_cap(c, Cairo.CAIRO_LINE_CAP_ROUND)
         x0, y0 = something(a.last, (p.x, p.y))
         move_to(c, x0, y0); line_to(c, p.x, p.y); stroke(c)
-        r = ceil(Int, a.params.thickness / 2) + 2
+        r = ceil(Int, STROKE / 2) + 2
         touch!(a, floor(Int, min(y0, p.y)) - r, ceil(Int, max(y0, p.y)) + r)
         a.last = p.down ? (p.x, p.y) : nothing
         push!(a.stroke, V2(p.x, p.y))
     else
         a.last = nothing
     end
+    p.pressed = false
     p.down || isempty(a.stroke) || finish_stroke!(a)
     plan!(a)
-    b = bar(a)                                                     # the bar: cached image, then the star
-    copyto!(a.frame, 1, a.barimg, 1, length(a.barimg)); mark_dirty!(a)
-    L.gsave()
-    L.translate(24 + (0.5 + 0.5sin(t)) * (a.w - 48), b / 2); L.rotate(2t)
-    L.sethue(1, 1, 1); L.star(L.Point(0, 0), 14, 5, 0.45, 0; action = :fill)
-    L.grestore()
-    flush!(a); touch!(a, 1, b)
+    flush!(a)
 end
 
 function run_fb()
@@ -315,7 +321,10 @@ function run_fb()
     work, frames, report = UInt64(0), 0, time_ns()
     while true
         start = time_ns()
-        poll!(p, fds, a.w, a.h); settings!(a, poll!(pg, a.params))
+        poll!(p, fds, a.w, a.h)
+        params, clear = poll!(pg, a.params)
+        clear && clear!(a)
+        settings!(a, params)
         step!(a, p, (start - t0) / 1e9)
         present(fb, a.frame, a.dirty); a.dirty = 1:0
         dt = time_ns() - start
@@ -345,7 +354,7 @@ function run_png(path::String)
     a.tr === nothing && (say("no track\n"); return Cint(1))
     converge!(a)
     q = a.params                                           # then a slider: less grip, replanned
-    settings!(a, Params(q.thickness, 6.0, q.braking, q.time_vs_jerk))
+    settings!(a, Params(q.objective, 6.0, q.acceleration, q.braking, q.time_vs_smoothness))
     converge!(a)
     write_to_png(a.ctx.surface, path)
     return Cint(0)

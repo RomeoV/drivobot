@@ -62,3 +62,12 @@ end
     ref = NLPPlanner(demo_track(), Params(λ = 10.0)); RaceLine.step!(ref)
     @test laptime(nl) ≈ laptime(ref) rtol = 1e-3
 end
+
+@testset "NLP: objectives are parameters; switching replans warm" begin
+    prm = Params(λ = 10.0)
+    nl = NLPPlanner(demo_track(), prm); RaceLine.step!(nl)
+    for o in RaceLine.OBJECTIVES
+        retarget!(nl, Params(λ = 10.0, objective = o))
+        @test RaceLine.step!(nl) && nl.iters < 30
+    end
+end

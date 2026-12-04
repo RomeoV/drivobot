@@ -5,15 +5,17 @@ in a static web page: [unkernel](https://github.com/pithings/unkernel) boots a r
 kernel compiled to WebAssembly in the browser, and the app draws with Cairo into `/dev/fb0`
 and reads touch input from evdev.
 
-- `app/`: `JlPaint`, the app: strokes with Cairo.jl, the UI layer (rounded bar, spinning star,
-  Julia logo, cursor) with Luxor drawing into the same Cairo context. Drag to paint, tap the red bar to clear.
+- `app/`: `JlPaint`, the app: strokes with Cairo.jl, the Julia logo with Luxor drawing into the same
+  Cairo context. Drag to paint; the page's Clear button clears.
   A stroke that closes on itself becomes a 12 m wide racetrack (0.5 m per pixel), and its racing line is
   planned live on a thread of its own (`JULIA_NUM_THREADS=1,1`: the UI on the interactive thread), so
   drawing never waits for a solve: the solver's iterates are drawn as it goes (at most one a frame),
   coloured by speed, the lap time and planning time printed for the page; a new track or setting
   interrupts the solve. The page boots the kernel on 2 CPUs; that needs a cross-origin isolated
-  page, which the service worker provides (its responses carry COOP/COEP; a first visit reloads once). Sliders for grip (μg), braking and the lap time vs jerk weight
-  (log₁₀ λ) replan it live, warm-started from the current line (`RaceLine.retarget!`).
+  page, which the service worker provides (its responses carry COOP/COEP; a first visit reloads once). The page's controls (the
+  objective: which smoothness term to trade against lap time; grip μg, acceleration, braking, and
+  the time vs smoothness weight log₁₀ λ) replan it live, warm-started from the current line: all of
+  them are parameters of the one model (`RaceLine.retarget!`).
   `jlpaint --png out.png` paints a scripted track, plans it and replans it with less grip, without a framebuffer.
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress
   along a Fourier-fitted centerline, lateral offset, s = T²). The app's planner, `NLPPlanner`
@@ -39,10 +41,11 @@ and reads touch input from evdev.
   cached, and the page then starts offline.
 - `web/`: the page; `main.js` boots unkernel, mounts the image, runs the app, and bridges
   the canvas to the framebuffer and touch input.
-- Settings (example: stroke thickness): `JlPaint.Params` is an immutable struct; JSON.jl maps it to
-  and from JSON, so there is no parsing code. The app prints `ui {"params":…,"ui":…}` on startup,
-  `main.js` renders a slider per field, and on each edit sends all params as a JSON line to the
-  app's stdin (`JSON.parse(line, Params)`). Trim-safe and JET-clean.
+- Settings: `JlPaint.Params` is an immutable struct; JSON.jl maps it to and from JSON, so there is
+  no parsing code. The app prints `ui {"params":…,"ui":…}` on startup (`JlPaint.UI`: each field's
+  label, and its options for a dropdown or range for a slider); `main.js` renders the controls and a
+  Clear button, and on each edit sends all params as a JSON line to the app's stdin
+  (`JSON.parse(line, Params)`); the button sends `clear`. Trim-safe and JET-clean.
 - `vendor/Luxor.jl`: Luxor 4.6.0 patched for `--trim`: fixes a typo (`Cairo.stroke_preserve_transformed`
   -> `stroke_transformed_preserve`, which threw with stroke scaling on), asserts the `ptr` type in the
   current-drawing check, `grestore` checks for an empty color stack instead of printing the caught

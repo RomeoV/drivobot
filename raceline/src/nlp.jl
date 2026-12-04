@@ -3,12 +3,15 @@
 # the nonconvex limits are written down as they are; the solver sees the exact problem.
 
 """
-    raceline_model(tr, prm, θ0, n0, J0, s0)
+    raceline_model(tr, prm, θ0, n0, J0, A0, s0)
 
-The minimum-jerk-plus-time line, started from the line (θ0, n0). As in the SCP, the objective
-is Σ‖D₃p‖²/(N J0) + λ s/s0 with s = T², so λ trades the same quantities in both.
+The smoothest-plus-fastest line, started from the line (θ0, n0): the objective is a smoothness
+term Σ‖Dᵢp‖²/(N Sᵢ) + λ s/s0 with s = T², each Sᵢ the starting line's (J0: jerk, i = 3; A0:
+acceleration, i = 2), so every term starts at 1. Which smoothness term counts is a parameter
+(`prm.objective`, see `OBJECTIVES`), as are the limits and λ: `retarget!` changes any of them.
+For jerk, the SCP's objective.
 """
-function raceline_model(tr::Track, prm::Params, θ0, n0, J0, s0)
+function raceline_model(tr::Track, prm::Params, θ0, n0, J0, A0, s0)
     N, K = prm.N, length(tr.a)
     p0 = positions(tr, θ0, n0)
     σ0 = exact(p0, prm)[2] / s0
@@ -46,14 +49,17 @@ function raceline_model(tr::Track, prm::Params, θ0, n0, J0, s0)
     c, _ = add_con(c, -g(k, m, p) / s0 - P[3] * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
     # progress only forward, around once
     c, _ = add_con(c, θ[q] - θ[k] + w for (k, q, w) in [(k, mod1(k + 1, N), Float64(k == N)) for k in 1:N]; lcon = 0.0, ucon = Inf)
-    # jerk Σ‖D₃p‖² / (N J₀) + λ σ
+    # smoothness, weighted (P[5]: jerk Σ‖D₃p‖² / (N J₀), P[6]: acceleration Σ‖D₂p‖² / (N A₀)), + λ σ
     j3(q, m2, m, p, p2) = N^3 * (-0.5q[m2] + q[m] - q[p] + 0.5q[p2])
-    c, _ = add_obj(c, (j3(px, m2, m, p, p2)^2 + j3(py, m2, m, p, p2)^2) / (N * J0) / N for (k, m2, m, p, p2) in nb)
+    c, _ = add_obj(c, P[5] * (j3(px, m2, m, p, p2)^2 + j3(py, m2, m, p, p2)^2) / (N * J0) / N for (k, m2, m, p, p2) in nb)
+    c, _ = add_obj(c, P[6] * (ax(m, k, p)^2 + ay(m, k, p)^2) / (N * A0) / N for (k, m2, m, p, p2) in nb)
     c, _ = add_obj(c, P[4] * σ[1] for _ in 1:1)
     return ExaModel(c), (; θ, n, σ, P)
 end
 
-limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ]
+"The smoothness terms an objective can weigh (`Params.objective`): one at a time, for now."
+const OBJECTIVES = (:jerk, :acceleration)
+limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ, (Float64(prm.objective === o) for o in OBJECTIVES)...]
 
 # The SCP stops when its predicted decrease is below 1e-3 of the objective; at the same tolerance
 # the NLP ends within 0.2% of the optimal objective (the SCP 5-14% above it), in ~20% fewer
@@ -114,8 +120,10 @@ const MU_WARM = 1e-4   # the barrier parameter a warm-started solve starts from
 function NLPPlanner(tr::Track, prm::Params = Params(); progress = (θ, n, s) -> true)
     θ, _ = speed_profile(tr, prm)
     n = zeros(prm.N)
-    J, s = exact(positions(tr, θ, n), prm)
-    m, v = raceline_model(tr, prm, θ, n, J / prm.N, s)
+    p = positions(tr, θ, n)
+    J, s = exact(p, prm)
+    A = sum(k -> sum(abs2, d2(p, k)), eachindex(p))
+    m, v = raceline_model(tr, prm, θ, n, J / prm.N, A / prm.N, s)
     solver = nlp_solver(m, Progress(progress, v, s, zeros(m.meta.nvar)))
     return NLPPlanner(tr, prm, θ, n, s, J / prm.N, s, 0, false, m, v, solver)
 end

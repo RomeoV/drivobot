@@ -90,6 +90,7 @@ Base.@kwdef struct Params
     a_brake::Float64 = 8.0
     vmax::Float64 = Inf        # only used by the initial speed profile
     λ::Float64 = 1.0
+    objective::Symbol = :jerk  # the NLP's smoothness term (OBJECTIVES); the SCP's is jerk
 end
 
 "Positions p_k = c(θ_k) + n_k N(θ_k)."

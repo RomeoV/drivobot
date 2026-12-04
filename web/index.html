@@ -9,8 +9,9 @@
   body { display: flex; flex-direction: column; }
   #status { padding: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
   #status .row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* one row each, whatever the numbers */
-  #controls { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 4px 10px; align-items: center; padding: 4px 10px; min-height: 64px; }
-  #controls input[type=range] { min-width: 0; }
+  #controls { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 4px 10px; align-items: center; padding: 4px 10px; min-height: 96px; }
+  #controls input[type=range], #controls select { min-width: 0; }
+  #controls button { grid-column: span 2; justify-self: end; padding: 4px 18px; font: inherit; color: #eee; background: #a33; border: 0; border-radius: 6px; }
   #screen { flex: 1; width: 100%; min-height: 0; object-fit: contain; touch-action: none; image-rendering: pixelated; }
 </style>
 </head>

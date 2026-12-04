@@ -77,7 +77,7 @@ setInterval(() => {
   if (failed || exited) return;
   if (!frames) log(`Starting Julia… ${secs()} s [${mode}]\nkernel: ${consoleTail}${errors ? "\napp: " + errors : ""}`);
   else status.replaceChildren(   // fixed height: a static line (wraps the same way every time), then one row per changing line
-    ...[["Running — drag to paint, draw a closed loop for a racetrack, tap the red bar to clear."], [`Julia: ${report}.`, "row"],
+    ...[["Running — drag to paint, draw a closed loop for a racetrack."], [`Julia: ${report}.`, "row"],
         [plan[0], "row"], [plan[1], "row"]].map(([t, cls = ""]) => Object.assign(document.createElement("div"), { className: cls, textContent: t + "\n" })));
 }, 1000);
 (async () => {   // stdout lines: `frame …` (the frame report), `lap …` (planning) and `ui {…}` (settings to render)
@@ -94,20 +94,34 @@ setInterval(() => {
   }
 })().catch(fail);
 
-// The app's settings as HTML controls (a slider per field; JlPaint.UI says the ranges). On each edit
-// all the params go to the app's stdin as one JSON line: JSON.parse(line, Params) on the other end.
+// The app's settings as HTML controls: a dropdown (options) or a slider (min, max) per field, as
+// JlPaint.UI says, and a clear button. On each edit all the params go to the app's stdin as one JSON
+// line (JSON.parse(line, Params) on the other end); the button sends the line `clear`.
 const stdin = app.stdin.getWriter();
+const send = (line) => stdin.write(line + "\n").catch(fail);
 function controls({ params, ui }) {
   const box = document.getElementById("controls");
   box.replaceChildren();
-  for (const [name, { min, max }] of Object.entries(ui)) {
+  for (const [name, { label: text, options, min, max }] of Object.entries(ui)) {
     const label = Object.assign(document.createElement("label"), { htmlFor: name });
-    const show = () => label.textContent = `${name.replaceAll("_", " ")} ${(+params[name]).toPrecision(3)}`;
-    const input = Object.assign(document.createElement("input"), { type: "range", id: name, min, max, step: "any", value: params[name] });
-    input.addEventListener("input", () => { params[name] = +input.value; show(); stdin.write(JSON.stringify(params) + "\n").catch(fail); });
+    let input, show;
+    if (options) {
+      input = Object.assign(document.createElement("select"), { id: name });
+      input.append(...options.map((o) => Object.assign(document.createElement("option"), { value: o, textContent: o })));
+      input.value = params[name];
+      show = () => label.textContent = text;
+      input.addEventListener("change", () => { params[name] = input.value; send(JSON.stringify(params)); });
+    } else {
+      input = Object.assign(document.createElement("input"), { type: "range", id: name, min, max, step: "any", value: params[name] });
+      show = () => label.textContent = `${text} ${(+params[name]).toPrecision(3)}`;
+      input.addEventListener("input", () => { params[name] = +input.value; show(); send(JSON.stringify(params)); });
+    }
     show();
     box.append(label, input);
   }
+  const clear = Object.assign(document.createElement("button"), { id: "clear", textContent: "Clear" });
+  clear.addEventListener("click", () => send("clear"));
+  box.append(clear);
 }
 (async () => { for await (const chunk of app.stderr.pipeThrough(new TextDecoderStream())) errors += chunk; })().catch(fail);
 app.ended.then((e) => { exited = true; log(`App exited after ${secs()} s (${JSON.stringify(e)}): ${errors}`); }, fail);
