@@ -1,5 +1,5 @@
 // Usage: node web/e2e-tracks.mjs SITE_DIR [SCREENSHOT]: the real-tracks page (SITE_DIR/tracks/), in Chromium on a
-// laptop-sized screen: plans Monza (within 10% of Verstappen's lap), replans with less grip (slower), then switches
+// laptop-sized screen: plans Monza (within 10% of Verstappen's lap), magnifies it, replans with less grip (slower), then switches
 // to Spa and plans it (the replan before it, still running, must not show as Spa's).
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
 import * as pw from "playwright";
@@ -33,6 +33,18 @@ try {
   const monza = await done(async () => {});
   if (!(monza > 0.9 * 78.792 && monza < 1.1 * 78.792)) throw new Error(`Monza: ${monza} s`);
   await page.screenshot({ path: shot });
+  const r = await page.locator("#map").boundingBox();   // the magnifier, pressed on the line (its brightest pixel left of centre)
+  const [px, py] = await page.evaluate(() => {
+    const c = document.getElementById("map"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, k = devicePixelRatio;
+    let best = [0, 0], score = -1;
+    for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width / 2; x += 2) {
+      const i = 4 * (y * c.width + x), s = d[i] + d[i + 2];   // red or blue: the line
+      if (s > score) { score = s; best = [x / k, y / k]; }
+    }
+    return best;
+  });
+  await page.mouse.move(r.x + px, r.y + py); await page.mouse.down();
+  await page.screenshot({ path: shot.replace(/\.png$/, "-loupe.png") }); await page.mouse.up();
   const slow = await done(() => page.locator("#mu").fill("1.2"));
   if (!(slow > monza)) throw new Error(`less grip, but not slower: ${slow} s`);
   await done(() => page.locator("#mu").fill("1.7"));

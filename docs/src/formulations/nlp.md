@@ -124,21 +124,28 @@ turns with the velocity (the "g-g diagram"):
 
 ![The acceleration limits in the velocity's frame: the friction circle of radius μg, cut by a_drive ahead and a_brake behind](../assets/gg.svg)
 
-**Downforce and top speed.** Two limits matter on a real track, both off by default. A racing
-car's wings press it onto the road harder the faster it goes, so grip and braking grow by
-``k\,\lVert v\rVert^2`` (``k``, `downforce`, in 1/m). Since ``\lVert v_k\rVert^2 = \lVert D_1p_k\rVert^2/s``,
-multiplying by ``s`` gives
+**A real car: downforce, drag and power.** Three effects matter on a real track, all off by
+default. Each is per unit mass, and each is a function of speed, ``\lVert v_k\rVert^2 = \lVert D_1p_k\rVert^2/s``,
+so multiplying by ``s`` keeps the constraints polynomial:
+
+- **Downforce.** The wings press the car onto the road harder the faster it goes, so the grip
+  (and the braking) available grow by ``k\lVert v\rVert^2``, with ``k = \mu\rho C_LA/2m`` (`downforce`, 1/m).
+- **Drag** decelerates the car by ``k_d\lVert v\rVert^2``, ``k_d = \rho C_dA/2m`` (`drag`, 1/m). The
+  tyres must carry the acceleration *plus* the drag. Their force is
+  ``f_k = D_2p_k + k_d\lVert D_1p_k\rVert\, D_1p_k`` (times ``1/s``).
+- **Power.** The engine delivers at most ``P/m`` (`power`, W/kg): ``f\cdot v \le P/m``.
+
+With ``\hat v_k = D_1p_k/\lVert D_1p_k\rVert``, grip, traction, braking and power become:
 
 ```math
-\lVert D_2 p_k\rVert \le \mu g\, s + k\,\lVert D_1 p_k\rVert^2,
-\qquad -\big(a_\text{brake}\, s + k\,\lVert D_1 p_k\rVert^2\big) \le \frac{D_1p_k \cdot D_2p_k}{\lVert D_1 p_k\rVert}
+\lVert f_k\rVert \le \mu g\, s + k\lVert D_1 p_k\rVert^2, \qquad
+-\big(a_\text{brake}\, s + k\lVert D_1 p_k\rVert^2\big) \le f_k\cdot\hat v_k \le a_\text{drive}\, s, \qquad
+f_k \cdot D_1p_k \le \frac{P}{m}\, s^{3/2}
 ```
 
-Drag, and the engine's power, give a top speed (`vmax`): ``\lVert v_k\rVert \le v_\max`` is
-
-```math
-\lVert D_1 p_k\rVert^2 \le v_\max^2\, s
-```
+Without drag, ``f_k = D_2p_k`` and these are the limits above. A top speed is then not a
+parameter: it is where the power balances the drag, ``v^3 = P/(m k_d)``. A fixed cap
+``\lVert D_1p_k\rVert^2 \le v_\max^2 s`` (`vmax`) is there too, for a car without these.
 
 **Periodicity.** Most of it comes with the representation: ``c`` is periodic and the
 differences wrap around, so ``p_{N+1} = p_1``, with velocity and acceleration continuous across
@@ -172,7 +179,8 @@ variables ``(p, s)`` and in the track coordinates ``(\theta, n, s)``:
 | ``p = c(\theta) + n\hat N(\theta)`` | — | **not affine**: a nonlinear equality |
 | grip | a second-order cone: convex | convex, *through* ``p`` |
 | grip with downforce | **not convex**: a cone minus a convex quadratic | not convex |
-| top speed | a rotated second-order cone: convex | convex, through ``p`` |
+| power | **not convex**: a cubic against ``s^{3/2}`` | not convex |
+| top speed cap | a rotated second-order cone: convex | convex, through ``p`` |
 | drive and brake | **not convex**: a ratio, bilinear over a norm | not convex |
 | periodicity, progress | linear | linear |
 | lap time ``s`` | linear | linear |
@@ -228,8 +236,9 @@ With ``\sigma = s/s_0``, so the time variable is near 1, the NLP is:
 \end{aligned}
 ```
 
-Downforce adds ``k\lVert D_1p_k\rVert^2`` to the right-hand sides of grip (inside the square)
-and braking. Two choices differ from the analysis above, and both are for the solver's sake:
+For a real car, ``D_2p_k`` becomes the tyres' force ``f_k`` in grip, drive and brake, downforce
+adds ``k\lVert D_1p_k\rVert^2`` to the right-hand sides of grip (inside the square) and braking,
+and the power limit is added. Two choices differ from the analysis above, and both are for the solver's sake:
 
 - **Grip is squared.** A norm is not differentiable at 0, and a Newton method needs second
   derivatives. Since ``\sigma > 0``, the squared form is equivalent. In this form the cone is
@@ -262,21 +271,50 @@ t = @elapsed RaceLine.step!(pl)
 
 ### Real tracks
 
-The [real tracks demo](https://romeov.github.io/drivobot/tracks/) plans the line on surveyed
-Formula 1 circuits from the TUM racetrack database (Heilmeier et al.) and compares it with Max
-Verstappen's 2025 qualifying laps (OpenF1). Three things change from a drawn track:
+The [real tracks demo](https://romeov.github.io/drivobot/tracks/) plans the line on eleven
+Formula 1 circuits, surveyed in the TUM racetrack database (Heilmeier et al.), and compares it
+with Max Verstappen's 2025 qualifying laps (OpenF1). The car's figures are published ones, and
+none was fitted to his times, so his laps are a validation:
 
-- **The fit.** A surveyed centerline is already smooth, so it is fitted with ``K = 100``
-  harmonics and no Lanczos damping (`Track(pts, w; damp = false)`). The fit stays within about
-  2 m of the survey. More harmonics made the solution erratic: with samples ~10 m apart, a
-  wiggly enough centerline lets the line cut a corner between two samples.
-- **The car.** Constant grip is far too optimistic in slow corners. With grip 2 g at walking
-  pace plus downforce ``k = 0.006``/m (another 4.3 g at 300 km/h), braking 2 g plus downforce,
-  12 m/s² of drive and a top speed of 342 km/h, one set of limits comes within about 5% of
-  Verstappen's lap times on most of the eleven tracks.
-- **The size.** One sample per 10 m of track: ``N`` = 400–700, solved in a few seconds.
+- **The track.** The surveyed centerline is already smooth, so it is fitted with ``K = 100``
+  harmonics and no Lanczos damping (`Track(pts, w; damp = false)`): within 0.8–1.8 m of the
+  survey. One width per track, its median. One sample per 10 m: ``N`` = 430–700. A sample every 7 m
+  changes the lap by under 1%, and the chords between samples stay on the track.
+- **The car.** Tyre friction ``\mu = 1.7`` (estimates range over 1.5–2.0); lift and drag areas
+  ``C_LA = 5.0`` m², ``C_dA = 1.5`` m² (CFD estimates of the 2022+ cars: 5.0–5.8 and 1.5–1.7);
+  745 kW; 810 kg; traction on the rear axle's 55% share of the load; and the air's density
+  ``\rho = p/RT`` from the session's weather (all eleven were dry), from 0.91 kg/m³ in Mexico City to
+  1.23 at Suzuka.
+- **The start.** From the centerline, the solver needed 600–1300 iterations and stopped, at
+  tolerance 1e-3, several percent from the optimum. It starts instead along TUM's
+  minimum-curvature line (`start_along`): timed by the speed profile along it, projected onto the
+  track, smoothed. Then it converges in 40–220 iterations, to within 0.5% of a tight (1e-6) solve.
+  The barrier subproblems are slow from a poor start because the time grid couples every
+  sample: slowing down in one corner moves every later sample along the track.
+- **The weight.** ``\lambda = 100``: lap time, with jerk only as a regularizer. At ``\lambda = 1``
+  the trade-off depends on the starting line's jerk, which ``R_0`` normalizes by.
 
-The SCP doesn't have downforce or the top speed yet.
+| | ``\rho``, kg/m³ | the planner | Verstappen | | top speed, km/h (his) |
+|---|---|---|---|---|---|
+| Interlagos | 1.07 | 71.07 s | 70.403 s | +1.0% | 330 (338) |
+| Sakhir | 1.17 | 91.90 s | 90.423 s | +1.6% | 314 (321) |
+| Silverstone | 1.18 | 86.42 s | 84.892 s | +1.8% | 323 (329) |
+| Mexico City | 0.91 | 77.48 s | 76.070 s | +1.9% | 356 (351) |
+| Suzuka | 1.23 | 89.11 s | 86.983 s | +2.4% | 315 (325) |
+| Monza | 1.16 | 81.56 s | 78.792 s | +3.5% | 328 (348) |
+| Austin | 1.12 | 96.36 s | 92.510 s | +4.2% | 319 (326) |
+| Spa | 1.14 | 105.29 s | 100.903 s | +4.3% | 331 (338) |
+| Hungaroring | 1.14 | 79.14 s | 75.547 s | +4.8% | 307 (319) |
+| Montreal | 1.21 | 76.12 s | 71.059 s | +7.1% | 311 (335) |
+| Red Bull Ring | 1.09 | 71.61 s | 64.836 s | +10.5% | 297 (325) |
+
+The planner is slower everywhere, 1–5% on nine of the eleven tracks. The largest gaps go with the
+largest gaps in top speed, at the circuits with the longest DRS zones: the model has no DRS, no
+slipstream, no track-specific wing (Monza's is far smaller), and tyres whose grip doesn't depend
+on load or temperature. Mexico City's thin air is a check of the physics: less drag, so the
+model's top speed rises above its usual, as Verstappen's does.
+
+The SCP doesn't have downforce, drag, power or the top speed yet.
 
 ### Fast sin and cos
 
@@ -295,6 +333,7 @@ maximum(abs, RaceLine.fsin.(x) .- sin.(x))
 |---|---|
 | linear solver | LDLFactorizations: no BLAS, no MUMPS; the image is 22 MiB smaller |
 | tolerance | 1e-3, matched to the SCP's stopping rule: within 0.2% of the optimal objective |
+| iterations | at most 300 per solve: one still going by then has failed (and the browser's must end) |
 | types | every solver component type fixed at compile time, for `--trim` |
 
 ### Replanning: parameters and warm starts

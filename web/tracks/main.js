@@ -45,6 +45,7 @@ async function load(name) {
   fit(); line = null;
   settings();   // (the track's air)
   for (const [x, y] of c) app.point(x, y);
+  for (const [x, y] of t.raceline) app.racepoint(x, y);   // the planner starts along TUM's line
   started = performance.now();
   app.plan(t.w); plans++;
   location.hash = name;
@@ -162,7 +163,7 @@ function report() {
 // with qualifying fuel. The air's density ρ is the session's (its pressure and temperature).
 const FIELDS = { mu: ["tyre friction μ", 1.0, 2.5, 1.7], lift: ["downforce C_L·A, m²", 0, 8, 5.0], dragarea: ["drag C_d·A, m²", 0.5, 2.5, 1.5],
                  power: ["power, kW", 300, 1000, 745], mass: ["mass, kg", 700, 900, 810],
-                 time_vs_smoothness: ["lap time weight, log₁₀ λ", -1, 3, 1] };
+                 time_vs_smoothness: ["lap time weight, log₁₀ λ", -1, 3, 2] };
 const G = 9.81, REAR = 0.55;   // the rear axle's share of the load (the regulations' weight distribution): traction
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const index = (await (await fetch("data/index.json")).json()).sort((a, b) => a.circuit.localeCompare(b.circuit));

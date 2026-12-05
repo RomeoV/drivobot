@@ -118,10 +118,10 @@ function (p::Progress)(solver, _)
 end
 
 "MadNLP with sparse callbacks and KKT system, LDLFactorizations (pure Julia), every type fixed at compile time (for --trim)."
-function nlp_solver(m, callback = MadNLP.NoUserCallback(); tol = TOL, print_level = MadNLP.ERROR)
+function nlp_solver(m, callback = MadNLP.NoUserCallback(); tol = TOL, max_iter = MAX_ITER, print_level = MadNLP.ERROR)
     M = MadNLP
     barrier = M.MonotoneUpdate(tol, 10.0)
-    opt = M.MadNLPOptions{Float64}(tol = tol, max_iter = MAX_ITER, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
+    opt = M.MadNLPOptions{Float64}(; tol, max_iter, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
                                    linear_solver = M.LDLSolver, print_level = print_level, barrier = barrier,
                                    blas_num_threads = 0)   # no BLAS: none is used
     options = (interior_point = opt, linear_solver = M.LDLFactorizationsOptions(),
@@ -151,9 +151,10 @@ end
 
 const MU_WARM = 1e-4   # the barrier parameter a warm-started solve starts from
 
-function NLPPlanner(tr::Track, prm::Params = Params(); progress::F = (θ, n, s) -> true) where {F}   # F: specialize on it
-    θ, _ = speed_profile(tr, prm)
-    n = zeros(prm.N)
+NLPPlanner(tr::Track, prm::Params = Params(); progress::F = (θ, n, s) -> true) where {F} =
+    NLPPlanner(tr, prm, speed_profile(tr, prm)[1], zeros(prm.N); progress)
+"Started from the line (θ, n) instead (see `start_along`)."
+function NLPPlanner(tr::Track, prm::Params, θ::Vector{Float64}, n::Vector{Float64}; progress::F = (θ, n, s) -> true) where {F}   # F: specialize on it
     p = positions(tr, θ, n)
     J, s = exact(p, prm)
     m, v = raceline_model(tr, prm, θ, n, s)
@@ -170,6 +171,7 @@ function step!(pl::NLPPlanner)
     pl.done && return false
     sv = pl.solver
     k0 = sv.cnt.k                     # MadNLP counts on across re-solves
+    sv.opt.max_iter = k0 + MAX_ITER   # (so the cap is per solve)
     r = MadNLP.solve!(sv)
     pl.iters += r.iter - k0
     interrupted = r.status == MadNLP.USER_REQUESTED_STOP

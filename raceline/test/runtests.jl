@@ -81,3 +81,11 @@ end
     winged = NLPPlanner(demo_track(), Params(λ = 10.0, downforce = 0.01)); RaceLine.step!(winged)
     @test winged.done && laptime(winged) < laptime(pl)
 end
+
+@testset "NLP: started along a line (start_along), it converges fast to the same lap" begin
+    prm = Params(λ = 10.0)
+    pl = NLPPlanner(demo_track(), prm); RaceLine.step!(pl)
+    θ, n = start_along(demo_track(), positions(pl), prm)
+    again = NLPPlanner(demo_track(), prm, θ, n); RaceLine.step!(again)
+    @test again.done && again.iters ≤ pl.iters && isapprox(laptime(again), laptime(pl); rtol = 0.01)
+end

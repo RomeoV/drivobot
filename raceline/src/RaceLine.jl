@@ -21,7 +21,7 @@ import Clarabel
 using ExaModels: ExaModels, ExaCore, ExaModel, add_var, add_con, add_con!, add_obj, add_par, set_value!, solution
 import MadNLP
 
-export Track, Params, Planner, NLPPlanner, BandedKKT, step!, solve!, retarget!, positions, speeds, laptime
+export Track, Params, Planner, NLPPlanner, BandedKKT, step!, solve!, retarget!, positions, speeds, laptime, start_along
 
 include("bandedkkt.jl")
 
@@ -170,6 +170,53 @@ function speed_profile(tr::Track, prm::Params; M::Int = 8prm.N)
     end
     return θ, T
 end
+
+"""
+    project(tr, q, near, anywhere) -> θ, n
+
+Track coordinates of the point `q`: the centerline's nearest point (searched within ±30 m of
+`near`, or all around if `anywhere`), refined by Newton's method on (c(θ) - q)·c′(θ) = 0.
+"""
+function project(tr::Track, q::V2, near::Float64, anywhere::Bool; M::Int = round(Int, 4tr.L))
+    w = anywhere ? M ÷ 2 : 120
+    j = argmin(j -> norm(centerline(tr, mod(near + j / M, 1.0))[1] - q), -w:w)
+    θ = mod(near + j / M, 1.0)
+    for _ in 1:4
+        c, d1, d2 = centerline(tr, θ)
+        θ -= dot(c - q, d1) / (dot(d1, d1) + dot(c - q, d2))
+    end
+    c, d1, _ = centerline(tr, θ)
+    return mod(θ, 1.0), dot(q - c, rot(normalize(d1)))
+end
+
+"""
+    start_along(tr, pts, prm; smooth = 8) -> θ, n
+
+A starting line along the closed path `pts` (say, a minimum-curvature line), for
+`NLPPlanner(tr, prm, θ, n)`: timed by the speed profile along the path, its points projected onto
+the track, the offsets scaled to fit the track's width, then smoothed (θ's steps and n, a binomial
+filter `smooth` times). Unsmoothed, the projection's noise in D₂p would set the start's lap time;
+smoothed, a real track's solve takes about half the iterations.
+"""
+function start_along(tr::Track, pts::Vector{V2}, prm::Params; smooth::Int = 8)
+    tp = Track(pts, tr.w; K = length(tr.a), M = 4096, damp = false)
+    p = positions(tp, speed_profile(tp, prm)[1], zeros(prm.N))
+    c0 = centerline(tr, 0.0)[1]
+    q = circshift(p, 1 - argmin(k -> norm(p[k] - c0), eachindex(p)))   # start at the track's θ = 0
+    θ, n = zeros(prm.N), zeros(prm.N)
+    for k in eachindex(q)
+        θ[k], n[k] = project(tr, q[k], k == 1 ? 0.0 : θ[k-1], k == 1)
+    end
+    n .*= min(1.0, (tr.w / 2 - 0.05) / maximum(abs, n))
+    dθ = [mod(θ[mod1(k + 1, end)] - θ[k] + 0.5, 1.0) - 0.5 for k in eachindex(θ)]
+    for _ in 1:smooth
+        dθ = binomial5(dθ); n = binomial5(n)
+    end
+    dθ ./= sum(dθ)
+    return [0.0; cumsum(dθ)[1:end-1]], n
+end
+"The periodic binomial filter (1, 4, 6, 4, 1)/16."
+binomial5(x::Vector{Float64}) = [(x[mod1(k - 2, end)] + 4x[mod1(k - 1, end)] + 6x[k] + 4x[mod1(k + 1, end)] + x[mod1(k + 2, end)]) / 16 for k in eachindex(x)]
 
 # --- The SCP subproblem, assembled in place on a fixed sparsity pattern ---
 
