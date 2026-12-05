@@ -318,6 +318,7 @@ function run_fb()
     fb.fd < 0 && (println(Core.stderr, "jlpaint: cannot open /dev/fb0"); return Cint(1))
     a, p, fds, t0 = App(fb.w, fb.h), Pointer(0, 0, false, false), open_inputs(), time_ns()
     pg = Page(a.params)
+    append!(a.stroke, RaceLine.demo_stroke(a.w, a.h)); finish_stroke!(a)   # a track to start with
     work, frames, report = UInt64(0), 0, time_ns()
     while true
         start = time_ns()

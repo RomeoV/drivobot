@@ -27,6 +27,7 @@ const sent = self.crossOriginIsolated ? new Int32Array(new SharedArrayBuffer(4))
 worker.postMessage({ sent });
 const app = new Proxy({}, { get: (_, f) => (...args) => { sent && Atomics.add(sent, 0, 1); worker.postMessage([f, ...args]); } });
 const t0 = performance.now();
+app.init(b.width, b.height);   // starts on a demo track, fitted to the canvas
 worker.onmessage = ({ data }) => {
   if (data.draw) replay(new Float32Array(data.draw));
   else if (data.status) say(data.status);

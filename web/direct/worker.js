@@ -21,7 +21,6 @@ const { instance } = await instantiate(await (await fetch("app.wasm")).arrayBuff
     interrupted: () => (sent && Atomics.load(sent, 0) > handled ? 1 : 0),
   } }),
 });
-app = instance.exports;
-app.init();
+app = instance.exports;   // (the page's first call is init(width, height))
 postMessage({ ready: true });
 if (queue.length) work();

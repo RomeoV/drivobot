@@ -81,6 +81,20 @@ function Track(pts::Vector{V2}, w::Float64; K::Int = 12, M::Int = 256)
     return Track(tr.a0, a, b, w, L)
 end
 
+"""
+    demo_stroke(w, h; margin = 40)
+
+A racetrack to start with, as a closed stroke in pixels: long straights and a hairpin, fitted
+into a w×h canvas (turned upright on a portrait one).
+"""
+function demo_stroke(w::Real, h::Real; margin::Real = 40)
+    pts = V2[(0, 0), (140, 0), (170, 20), (160, 50), (100, 60), (80, 90), (110, 120), (60, 140), (-20, 130), (-40, 70), (-30, 20)]
+    h > w && (pts = [V2(q[2], q[1]) for q in pts])
+    lo, hi = V2(minimum(first, pts), minimum(last, pts)), V2(maximum(first, pts), maximum(last, pts))
+    sc = min((w - 2margin) / (hi[1] - lo[1]), (h - 2margin) / (hi[2] - lo[2]))
+    return [V2(w / 2, h / 2) + sc * (q - (lo + hi) / 2) for q in pts]
+end
+
 # --- Problem data ---
 
 Base.@kwdef struct Params

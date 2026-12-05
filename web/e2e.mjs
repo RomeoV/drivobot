@@ -54,10 +54,16 @@ try {
     return pts.map(([x, y]) => [...g.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data.slice(0, 3)]);
   }, pts);
   const stroke = [[0.3, 0.6], [0.5, 0.6], [0.7, 0.6]];
-  await page.waitForTimeout(1000);
-  const before = await sample(stroke);
-
+  // It starts on a demo track, planned at once; then cleared, to paint on an empty canvas.
+  const demo = await page.waitForFunction(() => /converged/.test(document.getElementById("status").textContent), null, { timeout: 60_000 })
+    .then(() => true, () => false);
+  ok &&= demo;
+  console.log(`[${secs()} s] demo track ${demo ? "planned" : "NOT planned"}: ${(await status()).trim().split("\n").slice(-2).join(" | ")}`);
+  await page.screenshot({ path: shot.replace(/\.png$/, "-demo.png") });
   await page.locator("#controls #clear").waitFor({ timeout: 10_000 });   // the controls, from the app's `ui` line
+  await page.locator("#clear").click();
+  await page.waitForTimeout(1500);
+  const before = await sample(stroke);
 
   const box = await page.locator("#screen").boundingBox();
   const at = ([fx, fy]) => [box.x + fx * box.width, box.y + fy * box.height];

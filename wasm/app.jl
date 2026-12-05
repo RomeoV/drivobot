@@ -67,7 +67,11 @@ report(done) = say(string("lap ", round(A.T, digits = 2), " s, step ", A.iters, 
 restart!() = begin A.iters, A.t0, A.drawn = 0, time_ns(), 0 end
 
 # --- exports ---
-init()::Int32 = (scene!(); say("draw a closed loop"); 0)
+"Starts on a demo track fitted to the w×h canvas (CSS pixels)."
+function init(w::Float64, h::Float64)::Int32
+    track!(RaceLine.demo_stroke(w, h)); scene!(); say("draw a closed loop for your own track")
+    return 0
+end
 down(x::Float64, y::Float64)::Int32 = (empty!(A.stroke); push!(A.stroke, V2(x, y)); 0)
 function move(x::Float64, y::Float64)::Int32
     isempty(A.stroke) && return 0
@@ -78,17 +82,19 @@ end
 function up()::Int32
     pts = A.stroke
     len = sum(i -> hypot((pts[i+1] - pts[i])...), 1:length(pts)-1; init = 0.0)
-    if length(pts) > 10 && len > 400 && hypot((pts[end] - pts[1])...) < 0.25len
-        A.tr = tr = Track([MPP * q for q in pts], WIDTH)
-        setfield!(A, :pl, NLPPlanner(tr, A.prm; progress = live))   # (setproperty! of this huge type isn't inlined)
-        A.p, A.v, A.T = positions(A.pl::PL), Float64[], 0.0
-        restart!()
-    end
+    length(pts) > 10 && len > 400 && hypot((pts[end] - pts[1])...) < 0.25len && track!(pts)
     empty!(A.stroke); scene!(); return 0
+end
+"The stroke `pts` (pixels) becomes the track, and the planner starts on it."
+function track!(pts)
+    A.tr = tr = Track([MPP * q for q in pts], WIDTH)
+    setfield!(A, :pl, NLPPlanner(tr, A.prm; progress = live))   # (setproperty! of this huge type isn't inlined)
+    A.p, A.v, A.T = positions(A.pl::PL), Float64[], 0.0
+    restart!()
 end
 function clear()::Int32
     A.tr, A.p, A.v = nothing, V2[], Float64[]; setfield!(A, :pl, nothing)
-    return init()
+    scene!(); say("draw a closed loop"); return 0
 end
 "Settings: the objective (1-based in `OBJECTIVES`), grip, acceleration, braking (m/s²), log₁₀ λ."
 function settings(objective::Int32, grip::Float64, accel::Float64, brake::Float64, loglambda::Float64)::Int32
@@ -109,6 +115,6 @@ function solve()::Int32
     end
     return Int32(!pl.done)
 end
-const EXPORTS = [(init, ()), (down, (Float64, Float64)), (move, (Float64, Float64)), (up, ()), (clear, ()),
+const EXPORTS = [(init, (Float64, Float64)), (down, (Float64, Float64)), (move, (Float64, Float64)), (up, ()), (clear, ()),
                  (settings, (Int32, Float64, Float64, Float64, Float64)), (solve, ())]
 end

@@ -1,5 +1,5 @@
 // Usage: node web/e2e-direct.mjs SITE_DIR [SCREENSHOT]: the direct-wasm page (SITE_DIR/direct/), in Chromium as a
-// Pixel 7, cross-origin isolated (as the service worker makes it): draws a loop, waits for its line, then
+// Pixel 7, cross-origin isolated (as the service worker makes it): solves the demo track, draws a loop, waits for its line, then
 // changes the grip and waits for the replan; and interrupts a solve by drawing a new track during it.
 import http from "node:http"; import fs from "node:fs"; import path from "node:path";
 import * as pw from "playwright";
@@ -30,7 +30,7 @@ const done = async (f) => {   // do f, then wait for a new line that's done
 try {
   await page.goto(`http://localhost:${server.address().port}/direct/`);
   console.log("isolated:", await page.evaluate(() => self.crossOriginIsolated));
-  await until(/draw a closed loop/);
+  console.log("demo track:", await until(/done/));   // it starts on a demo track, solved at once
   const r = await page.locator("#screen").boundingBox();
   const loop = async (wobble) => {   // a closed stroke around the canvas' centre
     const cx = r.x + r.width / 2, cy = r.y + r.height / 2, R = Math.min(r.width, r.height) * 0.38;

@@ -69,7 +69,8 @@ const app = await vm.spawn("sh", ["-c", run], { pty: false, user: "root" }).catc
 
 // Until the first frame: elapsed time, kernel console, app stderr. Then what the app prints
 // once a second: its frame time and frame rate.
-let report = "…", plan = ["Racing line: draw a closed loop.", "\u00a0"], frames = 0, exited = false, errors = "";
+const NOPLAN = ["Racing line: draw a closed loop.", "\u00a0"];
+let report = "…", plan = NOPLAN, frames = 0, exited = false, errors = "";
 const cpus = (await vm.stats?.())?.cpus ?? 1;
 const mode = `${worker ? `worker, ${vm.transport}` : "inline"}, ${cpus} CPU${cpus > 1 ? "s" : ""}`;
 console.info(`kernel: ${mode}`);
@@ -107,7 +108,7 @@ function controls({ params, ui }) {   // one <form>: its FormData are the params
     ...(options ? [el("span", {}, label), el("select", { name, id: name }, ...options.map((o) => el("option", { value: o, selected: o === params[name] }, o)))]
                 : [el("span", {}, `${label} `, el("output", { name: `${name}-value`, value: (+params[name]).toPrecision(3) })),
                    el("input", { type: "range", name, id: name, min, max, step: "any", value: params[name] })]))),
-    el("button", { id: "clear", type: "button", onclick: () => send("clear") }, "Clear"));
+    el("button", { id: "clear", type: "button", onclick: () => { plan = NOPLAN; send("clear"); } }, "Clear"));
   form.oninput = () => {   // (a select fires input too)
     for (const [k, v] of new FormData(form)) if (k in params) params[k] = typeof params[k] === "number" ? +v : v;
     for (const k in params) if (form.elements[`${k}-value`]) form.elements[`${k}-value`].value = (+params[k]).toPrecision(3);
