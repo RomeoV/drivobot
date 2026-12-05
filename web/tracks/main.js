@@ -43,6 +43,7 @@ async function load(name) {
   track = t;
   for (const l of t.laps) l.s = along(l.xy);
   fit(); line = null;
+  settings();   // (the track's air)
   for (const [x, y] of c) app.point(x, y);
   started = performance.now();
   app.plan(t.w); plans++;
@@ -85,9 +86,24 @@ function path(ps, closed) {
 }
 const speedColor = (f) => `rgb(${255 * f | 0} ${77} ${255 * (1 - f) | 0})`;   // slow blue, fast red
 
+let loupe = null;   // the magnifier, while the map is pressed: { x, y, touch }
 function redraw() {
   if (!track) return;
   mc.fillStyle = "#111"; mc.fillRect(0, 0, W, H);
+  scene();
+  if (loupe) {   // the scene again, 6× about the point pressed, in a circle (above a finger, not under it)
+    const R = Math.min(140, 0.25 * Math.min(W, H)), Z = 6, v = view;
+    const x = loupe.x, y = loupe.touch ? loupe.y - R - 24 : loupe.y;
+    const wx = v.cx + (loupe.x - W / 2) / v.s, wy = v.cy - (loupe.y - H / 2) / v.s;
+    mc.save(); mc.beginPath(); mc.arc(x, y, R, 0, 2 * Math.PI); mc.clip();
+    mc.fillStyle = "#111"; mc.fillRect(x - R, y - R, 2 * R, 2 * R);
+    view = { s: v.s * Z, cx: wx - (x - W / 2) / (v.s * Z), cy: wy + (y - H / 2) / (v.s * Z) };
+    scene(); view = v; mc.restore();
+    mc.strokeStyle = "#ddd"; mc.lineWidth = 1.5; mc.beginPath(); mc.arc(x, y, R, 0, 2 * Math.PI); mc.stroke();
+  }
+  drawPlot(); report();
+}
+function scene() {
   mc.lineCap = mc.lineJoin = "round";
   const c = track.centerline, show = (k) => $("controls").elements[k]?.checked;
   for (let i = 0; i < c.length; i++) {   // the track, its real width
@@ -112,7 +128,6 @@ function redraw() {
       mc.beginPath(); mc.moveTo(X(p[k]), Y(p[k])); mc.lineTo(X(p[(k + 1) % p.length]), Y(p[(k + 1) % p.length])); mc.stroke();
     }
   }
-  drawPlot(); report();
 }
 
 // --- speed against distance along the track, km/h ---
@@ -135,15 +150,20 @@ function drawPlot() {
 function report() {
   const l = track.laps[0], ours = line ? `${line.T.toFixed(2)} s` : "…";
   const state = line ? (line.done ? `done in ${((performance.now() - started) / 1000).toFixed(1)} s` : `${line.iters} iterations…`) : "";
-  say(`<b>${track.circuit}</b>, ${(track.L / 1000).toFixed(2)} km: <span class="key" style="background:#5dade2"></span>planner ${ours} <span style="color:#888">(${line?.xy.length ?? "…"} samples, ${state})</span>`,
+  const w = track.weather, air = `${w.rain ? "wet" : "dry"}, ${w.air} °C, ${w.pressure} hPa: ρ ${w.rho} kg/m³`;
+  say(`<b>${track.circuit}</b>, ${(track.L / 1000).toFixed(2)} km <span style="color:#888">(${air})</span>: <span class="key" style="background:#5dade2"></span>planner ${ours} <span style="color:#888">(${line?.xy.length ?? "…"} samples, ${state})</span>`,
       `<span class="key" style="background:${COLORS.ver}"></span>${l.driver} ${l.time.toFixed(3)} s <span style="color:#888">(${l.session}, his ${track.laps.length} fastest laps)</span>` +
       `<span class="key" style="background:${COLORS.tum}"></span>TUM minimum curvature`);
 }
 
-// --- controls: the track, the car's limits, what to show ---
-const FIELDS = { grip: ["grip μg, m/s²", 5, 40, 20], acceleration: ["acceleration, m/s²", 4, 20, 12], braking: ["braking, m/s²", 5, 50, 20],
-                 downforce: ["downforce, 1/km", 0, 12, 6], topspeed: ["top speed, km/h", 200, 400, 342],
-                 time_vs_smoothness: ["lap time weight, log₁₀ λ", -1, 3, 0] };
+// --- controls: the track, the car, what to show ---
+// The car, from published figures (not fitted to any lap): tyre friction μ ≈ 1.5–2.0; lift and drag areas from
+// CFD of the 2022+ cars, C_L·A ≈ 5.0–5.8 m², C_d·A ≈ 1.5–1.7 m²; ≈ 745 kW (ICE + 120 kW MGU-K); 800 kg minimum,
+// with qualifying fuel. The air's density ρ is the session's (its pressure and temperature).
+const FIELDS = { mu: ["tyre friction μ", 1.0, 2.5, 1.7], lift: ["downforce C_L·A, m²", 0, 8, 5.0], dragarea: ["drag C_d·A, m²", 0.5, 2.5, 1.5],
+                 power: ["power, kW", 300, 1000, 745], mass: ["mass, kg", 700, 900, 810],
+                 time_vs_smoothness: ["lap time weight, log₁₀ λ", -1, 3, 1] };
+const G = 9.81, REAR = 0.55;   // the rear axle's share of the load (the regulations' weight distribution): traction
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const index = (await (await fetch("data/index.json")).json()).sort((a, b) => a.circuit.localeCompare(b.circuit));
 const form = $("controls");
@@ -156,10 +176,13 @@ form.replaceChildren(
   el("div", { className: "field toggles" },
      el("label", {}, el("input", { type: "checkbox", name: "ver", checked: true }), " Verstappen"),
      el("label", {}, el("input", { type: "checkbox", name: "tum", checked: false }), " TUM")));
+// The planner's limits (per unit mass): grip μg + downforce·v², traction REAR·μg, braking μg (+ downforce·v²),
+// drag·v², power P/m; downforce = μρC_LA/2m, drag = ρC_dA/2m.
 const settings = () => {
-  const v = (k) => +form.elements[k].value;
+  const v = (k) => +form.elements[k].value, rho = track?.weather.rho ?? 1.2, m = v("mass");
   for (const k in FIELDS) form.elements[`${k}-value`].value = v(k).toPrecision(3);
-  app.settings(v("grip"), v("acceleration"), v("braking"), v("downforce") / 1000, v("topspeed") / 3.6, v("time_vs_smoothness"));
+  app.settings(v("mu") * G, REAR * v("mu") * G, v("mu") * G, v("mu") * rho * v("lift") / (2 * m), rho * v("dragarea") / (2 * m),
+               1000 * v("power") / m, v("time_vs_smoothness"));
   started = performance.now();
 };
 form.oninput = (e) => {
@@ -168,17 +191,20 @@ form.oninput = (e) => {
   else redraw();
 };
 
-// --- zoom (wheel, pinch) and pan (drag) about the pointer ---
+// --- the magnifier (press), zoom (wheel, pinch) about the pointer, fit (double-click) ---
 const pointers = new Map();
 const zoom = (f, x, y) => {   // keep the world point under (x, y) there
   view.cx += (x - W / 2) / view.s * (1 - 1 / f); view.cy -= (y - H / 2) / view.s * (1 - 1 / f); view.s *= f; redraw();
 };
 map.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY / 400), e.offsetX, e.offsetY); }, { passive: false });
-map.addEventListener("pointerdown", (e) => { map.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.offsetX, e.offsetY]); });
+map.addEventListener("pointerdown", (e) => {
+  map.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+  loupe = pointers.size === 1 ? { x: e.offsetX, y: e.offsetY, touch: e.pointerType !== "mouse" } : null; redraw();
+});
 map.addEventListener("pointermove", (e) => {
   const p = pointers.get(e.pointerId);
   if (!p) return;
-  if (pointers.size === 1) { view.cx -= (e.offsetX - p[0]) / view.s; view.cy += (e.offsetY - p[1]) / view.s; }
+  if (pointers.size === 1) loupe = { ...loupe, x: e.offsetX, y: e.offsetY };
   else {   // pinch: the distance between the two pointers
     const [a, b] = [...pointers.values()], o = a === p ? b : a;
     const d0 = Math.hypot(p[0] - o[0], p[1] - o[1]), d1 = Math.hypot(e.offsetX - o[0], e.offsetY - o[1]);
@@ -186,12 +212,11 @@ map.addEventListener("pointermove", (e) => {
   }
   pointers.set(e.pointerId, [e.offsetX, e.offsetY]); redraw();
 });
-for (const t of ["pointerup", "pointercancel"]) map.addEventListener(t, (e) => pointers.delete(e.pointerId));
+for (const t of ["pointerup", "pointercancel"]) map.addEventListener(t, (e) => { pointers.delete(e.pointerId); loupe = null; redraw(); });
 map.addEventListener("dblclick", () => { fit(); redraw(); });
 addEventListener("resize", () => { ({ width: W, height: H } = size(map)); size(plot); if (track) { fit(); redraw(); } });
 
 ({ width: W, height: H } = size(map)); size(plot);
 const first = index.find((t) => t.name === location.hash.slice(1)) ?? index.find((t) => t.name === "Monza") ?? index[0];
 form.elements.track.value = first.name;
-settings();
 await load(first.name);

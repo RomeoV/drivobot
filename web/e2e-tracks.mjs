@@ -33,9 +33,9 @@ try {
   const monza = await done(async () => {});
   if (!(monza > 0.9 * 78.792 && monza < 1.1 * 78.792)) throw new Error(`Monza: ${monza} s`);
   await page.screenshot({ path: shot });
-  const slow = await done(() => page.locator("#grip").fill("10"));
+  const slow = await done(() => page.locator("#mu").fill("1.2"));
   if (!(slow > monza)) throw new Error(`less grip, but not slower: ${slow} s`);
-  await done(() => page.locator("#grip").fill("20"));
+  await done(() => page.locator("#mu").fill("1.7"));
   const spa = await done(() => page.locator("#track").selectOption("Spa"));
   if (!(spa > 0.9 * 100.903 && spa < 1.15 * 100.903)) throw new Error(`Spa: ${spa} s`);
   await page.screenshot({ path: shot.replace(/\.png$/, "-spa.png") });

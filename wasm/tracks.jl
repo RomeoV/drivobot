@@ -37,12 +37,12 @@ function live(θ, n, s)
 end
 const PL = typeof(NLPPlanner(Track(V2[(cos(t), sin(t)) .* 500 for t in 0:0.5:6], 10.0), Params(); progress = live))
 mutable struct App
-    pts::Vector{V2}; N::Int; lim::NTuple{6,Float64}; pl::Union{Nothing,PL}   # lim: settings' arguments
+    pts::Vector{V2}; N::Int; lim::NTuple{7,Float64}; pl::Union{Nothing,PL}   # lim: settings' arguments
     iters::Int; sent::UInt64; plans::Int
 end
-const A = App(V2[], 100, (20.0, 12.0, 20.0, 0.006, 95.0, 0.0), nothing, 0, 0, 0)
-params() = ((grip, accel, brake, downforce, vmax, loglambda) = A.lim;
-            Params(; N = A.N, μg = grip, a_drive = accel, a_brake = brake, downforce, vmax, λ = exp10(loglambda)))
+const A = App(V2[], 100, (16.7, 9.2, 16.7, 0.006, 0.001, 900.0, 1.0), nothing, 0, 0, 0)
+params() = ((grip, accel, brake, downforce, drag, power, loglambda) = A.lim;
+            Params(; N = A.N, μg = grip, a_drive = accel, a_brake = brake, downforce, drag, power, λ = exp10(loglambda)))
 
 # --- exports ---
 point(x::Float64, y::Float64)::Int32 = (push!(A.pts, V2(x, y)); 0)
@@ -57,9 +57,10 @@ function plan(w::Float64)::Int32
     p = positions(pl); send(p, speeds(p, laptime(pl)), laptime(pl), false)
     return Int32(A.N)
 end
-"Settings: grip μg, acceleration, braking (m/s²), downforce (1/m), top speed (m/s), log₁₀ λ."
-function settings(grip::Float64, accel::Float64, brake::Float64, downforce::Float64, vmax::Float64, loglambda::Float64)::Int32
-    A.lim = (grip, accel, brake, downforce, vmax, loglambda)
+"Settings: grip μg, traction, braking (m/s²), downforce, drag (1/m), power (W/kg), log₁₀ λ."
+function settings(grip::Float64, accel::Float64, brake::Float64, downforce::Float64, drag::Float64, power::Float64,
+                  loglambda::Float64)::Int32
+    A.lim = (grip, accel, brake, downforce, drag, power, loglambda)
     pl = A.pl
     pl === nothing || (retarget!(pl, params()); A.iters = 0)
     return 0
@@ -73,5 +74,5 @@ function solve()::Int32
     return Int32(!pl.done)
 end
 const EXPORTS = [(point, (Float64, Float64)), (plan, (Float64,)),
-                 (settings, (Float64, Float64, Float64, Float64, Float64, Float64)), (solve, ())]
+                 (settings, (Float64, Float64, Float64, Float64, Float64, Float64, Float64)), (solve, ())]
 end

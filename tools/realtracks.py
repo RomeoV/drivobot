@@ -4,6 +4,7 @@ Real tracks for the /tracks/ demo, one JSON per track in web/tracks/data/:
 - the track, from the TUM racetrack database (github.com/TUMFTM/racetrack-database, LGPL-3.0): its
   centerline moved to the middle of the track and the track's widths, in metres;
 - TUM's minimum-curvature race line, for comparison;
+- the weather in the session (OpenF1): air and track temperature, pressure, rain, and the air's density;
 - Max Verstappen's three fastest laps of the 2025 qualifying there, from OpenF1 (api.openf1.org):
   car positions (≈ 4 Hz) and speeds, moved onto the TUM track by a rigid fit (rotation and
   translation: ICP), since the two are surveyed in different frames.
@@ -101,6 +102,15 @@ def laps(session):
     return d["full_name"], out
 
 
+def weather(session):
+    """The session's weather, its means: air and track temperature (°C), pressure (hPa), any rain, air density (kg/m³)."""
+    w = get(f"weather?session_key={session}")
+    mean = lambda k: float(np.mean([x[k] for x in w]))
+    air, p = mean("air_temperature"), mean("pressure")
+    return dict(air=round(air, 1), track=round(mean("track_temperature"), 1), pressure=round(p, 1),
+                rain=any(x["rainfall"] for x in w), rho=round(100 * p / (287.05 * (air + 273.15)), 3))   # dry air
+
+
 def main(db, out):
     out.mkdir(parents=True, exist_ok=True)
     sessions = get(f"sessions?year={YEAR}&session_name=Qualifying")
@@ -121,7 +131,7 @@ def main(db, out):
             name=name, circuit=s["circuit_short_name"], country=s["country_name"],
             source="TUM racetrack database (LGPL-3.0); laps: OpenF1",
             centerline=r1(mid), width=r1(width), raceline=r1(race),
-            fit=dict(rms=round(rms, 2), p99=round(p99, 2)),
+            fit=dict(rms=round(rms, 2), p99=round(p99, 2)), weather=weather(s["session_key"]),
             laps=[dict(driver=driver, session=f"{YEAR} {s['country_name']} qualifying", lap=l["lap"], time=l["time"],
                        t=np.round(l["t"], 3).tolist(), xy=r1(l["xy"] @ R.T + t), speed=np.round(l["speed"]).tolist())
                   for l in ls]),

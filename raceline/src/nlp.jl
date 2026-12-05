@@ -97,6 +97,8 @@ limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ, (Float64(prm.o
 # the NLP ends within 0.2% of the optimal objective, in ~20% fewer iterations than at 1e-6.
 # (1e-2 is too loose: it can stop far from the optimum.)
 const TOL = 1e-3
+# A solve still going after this many iterations has failed (the page's must end).
+const MAX_ITER = 300
 
 slice(x, v) = view(x, v.offset+1:v.offset+v.length)   # an ExaModels variable's entries in x
 
@@ -119,7 +121,7 @@ end
 function nlp_solver(m, callback = MadNLP.NoUserCallback(); tol = TOL, print_level = MadNLP.ERROR)
     M = MadNLP
     barrier = M.MonotoneUpdate(tol, 10.0)
-    opt = M.MadNLPOptions{Float64}(tol = tol, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
+    opt = M.MadNLPOptions{Float64}(tol = tol, max_iter = MAX_ITER, callback = M.SparseCallback, kkt_system = M.SparseKKTSystem,
                                    linear_solver = M.LDLSolver, print_level = print_level, barrier = barrier,
                                    blas_num_threads = 0)   # no BLAS: none is used
     options = (interior_point = opt, linear_solver = M.LDLFactorizationsOptions(),
