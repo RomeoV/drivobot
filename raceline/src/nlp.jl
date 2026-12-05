@@ -49,11 +49,20 @@ function raceline_model(tr::Track, prm::Params, θ0, n0, s0)
     vx(m, p) = N / 2 * (px[p] - px[m]); vy(m, p) = N / 2 * (py[p] - py[m])
     ax(m, k, p) = N^2 * (px[m] - 2px[k] + px[p]); ay(m, k, p) = N^2 * (py[m] - 2py[k] + py[p])
     s = s0 * σ[1]
-    # grip: ‖a‖ ≤ μg s;  drive/brake: -a_brake s ≤ v·a/‖v‖ ≤ a_drive s
-    c, _ = add_con(c, (ax(m, k, p)^2 + ay(m, k, p)^2) / (P[1] * s0)^2 - σ[1]^2 for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
-    g(k, m, p) = (vx(m, p) * ax(m, k, p) + vy(m, p) * ay(m, k, p)) / sqrt(vx(m, p)^2 + vy(m, p)^2)
+    # The tyres' force f = a + kd‖v‖v (per unit mass): the acceleration plus drag (kd = drag, P[12]).
+    # grip: ‖f‖ ≤ μg s + k‖v‖²;  drive/brake: -(a_brake s + k‖v‖²) ≤ f·v/‖v‖ ≤ a_drive s  (k = downforce, P[10]);
+    # power: f·v ≤ (P/m) s^{3/2}  (P[11] = m/P, 0 for none)
+    v2(m, p) = vx(m, p)^2 + vy(m, p)^2
+    df(m, p) = P[10] * v2(m, p) / s0
+    fx(m, k, p) = ax(m, k, p) + P[12] * sqrt(v2(m, p)) * vx(m, p); fy(m, k, p) = ay(m, k, p) + P[12] * sqrt(v2(m, p)) * vy(m, p)
+    c, _ = add_con(c, (fx(m, k, p)^2 + fy(m, k, p)^2) / (P[1] * s0)^2 - (σ[1] + df(m, p) / P[1])^2 for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    fv(k, m, p) = vx(m, p) * ax(m, k, p) + vy(m, p) * ay(m, k, p) + P[12] * v2(m, p)^1.5   # f·v
+    g(k, m, p) = fv(k, m, p) / sqrt(v2(m, p))
     c, _ = add_con(c, g(k, m, p) / s0 - P[2] * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
-    c, _ = add_con(c, -g(k, m, p) / s0 - P[3] * σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    c, _ = add_con(c, -g(k, m, p) / s0 - P[3] * σ[1] - df(m, p) for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    c, _ = add_con(c, P[11] * fv(k, m, p) / s0^1.5 - σ[1]^1.5 for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
+    # top speed: ‖v‖ ≤ vmax T, i.e. ‖v‖² ≤ vmax² s (P[9] = 1/vmax², 0 for none)
+    c, _ = add_con(c, P[9] * (vx(m, p)^2 + vy(m, p)^2) / s0 - σ[1] for (k, m2, m, p, p2) in nb; lcon = -Inf, ucon = 0.0)
     # progress only forward, around once
     c, _ = add_con(c, θ[q] - θ[k] + w for (k, q, w) in [(k, mod1(k + 1, N), Float64(k == N)) for k in 1:N]; lcon = 0.0, ucon = Inf)
     # the regularizers, weighted by P[5:8] (one-hot: the objective), each R/R₀, + λ σ
@@ -82,7 +91,7 @@ const DRAG = 1e-3   # 1/m: a racing car's ρC_dA/2m (≈ 1.2 · 1.5 m² / (2 · 
 "max(0, x), smooth: (x + √(x² + ε²))/2 (algebraic, unlike softplus)."
 positive(x, ε) = (x + sqrt(x^2 + ε^2)) / 2
 const SMOOTHING = 0.1   # ε, relative to the starting line's mean |power|
-limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ, (Float64(prm.objective === o) for o in OBJECTIVES)...]
+limits(prm::Params) = [prm.μg, prm.a_drive, prm.a_brake, prm.λ, (Float64(prm.objective === o) for o in OBJECTIVES)..., 1 / prm.vmax^2, prm.downforce, 1 / prm.power, prm.drag]
 
 # The SCP stops when its predicted decrease is below 1e-3 of the objective; at the same tolerance
 # the NLP ends within 0.2% of the optimal objective, in ~20% fewer iterations than at 1e-6.

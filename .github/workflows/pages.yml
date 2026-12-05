@@ -96,14 +96,42 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: direct, path: direct-site/direct }
 
-  pages:   # the site: the app, its docs, and the direct-wasm page
-    needs: [build, direct]
+  tracks:   # the planner on real racetracks, compiled straight to WebAssembly (wasm/tracks.jl), served under /tracks/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with: { version: "1.13" }   # WasmCodegen doesn't support 1.14 yet
+      - uses: julia-actions/cache@v3
+      - name: Build (WasmCodegen)
+        run: |
+          julia --project=wasm -e 'using Pkg; Pkg.instantiate()'
+          julia --project=wasm wasm/build.jl tracks.wasm tracks
+          mkdir -p tracks-site/tracks && cp web/style.css tracks-site/ && cp -r web/tracks/* tracks.wasm tracks-site/tracks/
+          cp "$(julia --project=wasm -e 'using WasmCodegen; print(WasmCodegen.JS_HOST)')" tracks-site/tracks/
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Browser test (Chromium)
+        working-directory: web
+        run: |
+          npm ci --silent && npx playwright install --with-deps --only-shell chromium
+          node e2e-tracks.mjs ../tracks-site ../e2e-tracks.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: screenshots-tracks, path: "*.png" }
+      - uses: actions/upload-artifact@v7
+        with: { name: tracks, path: tracks-site/tracks }
+
+  pages:   # the site: the app, its docs, the direct-wasm page and the real tracks
+    needs: [build, direct, tracks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v7
         with: { name: site, path: site }
       - uses: actions/download-artifact@v7
         with: { name: direct, path: site/direct }
+      - uses: actions/download-artifact@v7
+        with: { name: tracks, path: site/tracks }
       - uses: actions/upload-pages-artifact@v5
         with: { path: site }
 

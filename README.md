@@ -22,6 +22,9 @@ and reads touch input from evdev.
   [WasmCodegen.jl](https://github.com/JuliaWASM/WasmCodegen.jl), on Julia 1.13: no Linux, no emulator.
   `wasm/app.jl` is the app (draw commands to a canvas, in a Web Worker), served at
   https://romeov.github.io/drivobot/direct/: 2.2 MB, ready in ~60 ms, a replan in ~60 ms.
+  `wasm/tracks.jl` plans real Formula 1 circuits (TUM racetrack database) against Max Verstappen's 2025
+  qualifying laps (OpenF1), with downforce and a top speed: https://romeov.github.io/drivobot/tracks/.
+  `tools/realtracks.py` makes its data (`web/tracks/data/`).
 - `raceline/`: `RaceLine`, the racing-line planner: a periodic trajectory on a uniform time grid (progress
   along a Fourier-fitted centerline, lateral offset, s = T²). The app's planner, `NLPPlanner`
   (`src/nlp.jl`), writes it down as one nonconvex NLP, as is (ExaModels), solved by MadNLP with

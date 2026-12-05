@@ -124,6 +124,22 @@ turns with the velocity (the "g-g diagram"):
 
 ![The acceleration limits in the velocity's frame: the friction circle of radius μg, cut by a_drive ahead and a_brake behind](../assets/gg.svg)
 
+**Downforce and top speed.** Two limits matter on a real track, both off by default. A racing
+car's wings press it onto the road harder the faster it goes, so grip and braking grow by
+``k\,\lVert v\rVert^2`` (``k``, `downforce`, in 1/m). Since ``\lVert v_k\rVert^2 = \lVert D_1p_k\rVert^2/s``,
+multiplying by ``s`` gives
+
+```math
+\lVert D_2 p_k\rVert \le \mu g\, s + k\,\lVert D_1 p_k\rVert^2,
+\qquad -\big(a_\text{brake}\, s + k\,\lVert D_1 p_k\rVert^2\big) \le \frac{D_1p_k \cdot D_2p_k}{\lVert D_1 p_k\rVert}
+```
+
+Drag, and the engine's power, give a top speed (`vmax`): ``\lVert v_k\rVert \le v_\max`` is
+
+```math
+\lVert D_1 p_k\rVert^2 \le v_\max^2\, s
+```
+
 **Periodicity.** Most of it comes with the representation: ``c`` is periodic and the
 differences wrap around, so ``p_{N+1} = p_1``, with velocity and acceleration continuous across
 the start. What remains is progress. Fix the start at ``\theta_1 = 0``, which removes the
@@ -155,6 +171,8 @@ variables ``(p, s)`` and in the track coordinates ``(\theta, n, s)``:
 | on the track | **not convex**: the track surrounds its infield | a box: convex |
 | ``p = c(\theta) + n\hat N(\theta)`` | — | **not affine**: a nonlinear equality |
 | grip | a second-order cone: convex | convex, *through* ``p`` |
+| grip with downforce | **not convex**: a cone minus a convex quadratic | not convex |
+| top speed | a rotated second-order cone: convex | convex, through ``p`` |
 | drive and brake | **not convex**: a ratio, bilinear over a norm | not convex |
 | periodicity, progress | linear | linear |
 | lap time ``s`` | linear | linear |
@@ -205,11 +223,13 @@ With ``\sigma = s/s_0``, so the time variable is near 1, the NLP is:
 \text{s.t.}\quad & p_k = c(\theta_k) + n_k \hat N(\theta_k), \qquad |n_k| \le w/2, \\
 & \lVert D_2 p_k \rVert^2 \le (\mu g\, s_0 \sigma)^2, \\
 & -a_\text{brake}\, s_0\sigma \le \frac{D_1p_k\cdot D_2p_k}{\lVert D_1 p_k\rVert} \le a_\text{drive}\, s_0\sigma, \qquad k = 1, \dots, N, \\
+& \lVert D_1 p_k \rVert^2 \le v_\max^2\, s_0\sigma, \\
 & \theta_1 = 0,\quad \theta_k \le \theta_{k+1}\ (k < N),\quad \theta_N \le \theta_1 + 1,\quad \sigma \ge 10^{-3}
 \end{aligned}
 ```
 
-Two choices differ from the analysis above, and both are for the solver's sake:
+Downforce adds ``k\lVert D_1p_k\rVert^2`` to the right-hand sides of grip (inside the square)
+and braking. Two choices differ from the analysis above, and both are for the solver's sake:
 
 - **Grip is squared.** A norm is not differentiable at 0, and a Newton method needs second
   derivatives. Since ``\sigma > 0``, the squared form is equivalent. In this form the cone is
@@ -239,6 +259,24 @@ t = @elapsed RaceLine.step!(pl)
 ```
 
 ## 6. Solving it fast, and again
+
+### Real tracks
+
+The [real tracks demo](https://romeov.github.io/drivobot/tracks/) plans the line on surveyed
+Formula 1 circuits from the TUM racetrack database (Heilmeier et al.) and compares it with Max
+Verstappen's 2025 qualifying laps (OpenF1). Three things change from a drawn track:
+
+- **The fit.** A surveyed centerline is already smooth, so it is fitted with ``K = 100``
+  harmonics and no Lanczos damping (`Track(pts, w; damp = false)`). The fit stays within about
+  2 m of the survey. More harmonics made the solution erratic: with samples ~10 m apart, a
+  wiggly enough centerline lets the line cut a corner between two samples.
+- **The car.** Constant grip is far too optimistic in slow corners. With grip 2 g at walking
+  pace plus downforce ``k = 0.006``/m (another 4.3 g at 300 km/h), braking 2 g plus downforce,
+  12 m/s² of drive and a top speed of 342 km/h, one set of limits comes within about 5% of
+  Verstappen's lap times on most of the eleven tracks.
+- **The size.** One sample per 10 m of track: ``N`` = 400–700, solved in a few seconds.
+
+The SCP doesn't have downforce or the top speed yet.
 
 ### Fast sin and cos
 

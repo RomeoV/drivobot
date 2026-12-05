@@ -65,15 +65,16 @@ function resample(pts::Vector{V2}, M::Int)
 end
 
 """
-    Track(pts, w; K = 12)
+    Track(pts, w; K = 12, damp = true)
 
 Fit K harmonics to the closed polyline `pts`. Resampled uniformly, the least-squares fit is the
-truncated DFT; Lanczos σ-factors damp the ringing at sharp corners.
+truncated DFT; Lanczos σ-factors damp the ringing at sharp corners (of a drawn stroke: a surveyed,
+smooth centerline fits better undamped).
 """
-function Track(pts::Vector{V2}, w::Float64; K::Int = 12, M::Int = 256)
+function Track(pts::Vector{V2}, w::Float64; K::Int = 12, M::Int = 256, damp::Bool = true)
     q = resample(pts, M)
     φ = [(j - 1) / M for j in 1:M]
-    σ(k) = k == 0 ? 1.0 : sin(π * k / (K + 1)) / (π * k / (K + 1))
+    σ(k) = !damp || k == 0 ? 1.0 : sin(π * k / (K + 1)) / (π * k / (K + 1))
     a = [σ(k) * 2 / M * sum(q[j] * cos(2π * k * φ[j]) for j in 1:M) for k in 1:K]
     b = [σ(k) * 2 / M * sum(q[j] * sin(2π * k * φ[j]) for j in 1:M) for k in 1:K]
     tr = Track(sum(q) / M, a, b, w, 0.0)
@@ -102,7 +103,10 @@ Base.@kwdef struct Params
     μg::Float64 = 9.81
     a_drive::Float64 = 4.0
     a_brake::Float64 = 8.0
-    vmax::Float64 = Inf        # only used by the initial speed profile
+    vmax::Float64 = Inf        # top speed: the NLP's and the initial speed profile's (not the SCP's)
+    downforce::Float64 = 0.0   # 1/m: grip and braking grow by downforce·v² (the NLP's, as vmax)
+    drag::Float64 = 0.0        # 1/m: drag decelerates by drag·v²; the tyres carry it (the NLP's)
+    power::Float64 = Inf       # W/kg: the tyres' force times speed, per unit mass (the NLP's)
     λ::Float64 = 1.0
     objective::Symbol = :jerk  # the NLP's regularizer (OBJECTIVES: jerk, acceleration, curvature, energy); the SCP's is jerk
 end
@@ -129,7 +133,10 @@ function exact(p::Vector{V2}, prm::Params)
         v, a = d1(p, k), d2(p, k)
         g = glong(v, a)
         J += sum(abs2, d3(p, k))
-        s = max(s, norm(a) / prm.μg, g / prm.a_drive, -g / prm.a_brake)
+        v2 = sum(abs2, v); df = prm.downforce * v2   # (s scales a and v² alike)
+        f, ft = a + prm.drag * sqrt(v2) * v, g + prm.drag * v2   # the tyres' force (per mass, times s): a plus drag; along v
+        s = max(s, (norm(f) - df) / prm.μg, ft / prm.a_drive, (-ft - df) / prm.a_brake, v2 / prm.vmax^2,
+                cbrt((max(ft, 0.0) * sqrt(v2) / prm.power)^2))
     end
     return J, s
 end
@@ -143,15 +150,16 @@ function speed_profile(tr::Track, prm::Params; M::Int = 8prm.N)
     cd = [centerline(tr, θ) for θ in θs]
     ds = [norm(d[2]) / M for d in cd]
     κ = [cross2(d[2], d[3]) / norm(d[2])^3 for d in cd]
-    v = [min(prm.vmax, sqrt(prm.μg / max(abs(k), 1e-9))) for k in κ]
-    avail(j, amax) = min(amax, sqrt(max(0.0, prm.μg^2 - (v[j]^2 * κ[j])^2)))
+    k, kd = prm.downforce, prm.drag   # grip μg + k v²: corners at v²|κ| = μg + k v²; drag kd v²
+    v = [min(prm.vmax, sqrt(prm.μg / max(abs(c) - k, 1e-9))) for c in κ]
+    avail(j, amax) = min(amax, sqrt(max(0.0, (prm.μg + k * v[j]^2)^2 - (v[j]^2 * κ[j])^2)))
     for _ in 1:2, j in 1:M                     # forward (drive), twice around for periodicity
         i = mod1(j + 1, M)
-        v[i] = min(v[i], sqrt(v[j]^2 + 2avail(j, prm.a_drive) * ds[j]))
+        v[i] = min(v[i], sqrt(max(0.0, v[j]^2 + 2(avail(j, min(prm.a_drive, prm.power / v[j])) - kd * v[j]^2) * ds[j])))
     end
     for _ in 1:2, j in M:-1:1                  # backward (brake)
         i = mod1(j + 1, M)
-        v[j] = min(v[j], sqrt(v[i]^2 + 2avail(i, prm.a_brake) * ds[j]))
+        v[j] = min(v[j], sqrt(v[i]^2 + 2(avail(i, prm.a_brake + k * v[i]^2) + kd * v[i]^2) * ds[j]))
     end
     t = cumsum([0.0; [2ds[j] / (v[j] + v[mod1(j + 1, M)]) for j in 1:M]])
     T = t[end]

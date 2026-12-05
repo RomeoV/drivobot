@@ -1,0 +1,68 @@
+[
+ {
+  "name": "Suzuka",
+  "circuit": "Suzuka",
+  "best": 86.983,
+  "fit": 1.74
+ },
+ {
+  "name": "Sakhir",
+  "circuit": "Sakhir",
+  "best": 90.423,
+  "fit": 3.36
+ },
+ {
+  "name": "Montreal",
+  "circuit": "Montreal",
+  "best": 71.059,
+  "fit": 2.51
+ },
+ {
+  "name": "Spielberg",
+  "circuit": "Spielberg",
+  "best": 64.836,
+  "fit": 3.71
+ },
+ {
+  "name": "Silverstone",
+  "circuit": "Silverstone",
+  "best": 84.892,
+  "fit": 3.94
+ },
+ {
+  "name": "Spa",
+  "circuit": "Spa-Francorchamps",
+  "best": 100.903,
+  "fit": 2.66
+ },
+ {
+  "name": "Budapest",
+  "circuit": "Hungaroring",
+  "best": 75.547,
+  "fit": 2.59
+ },
+ {
+  "name": "Monza",
+  "circuit": "Monza",
+  "best": 78.792,
+  "fit": 2.37
+ },
+ {
+  "name": "Austin",
+  "circuit": "Austin",
+  "best": 92.51,
+  "fit": 3.47
+ },
+ {
+  "name": "MexicoCity",
+  "circuit": "Mexico City",
+  "best": 76.07,
+  "fit": 3.73
+ },
+ {
+  "name": "SaoPaulo",
+  "circuit": "Interlagos",
+  "best": 70.403,
+  "fit": 3.45
+ }
+]

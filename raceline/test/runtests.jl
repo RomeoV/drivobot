@@ -72,3 +72,12 @@ end
         @test RaceLine.step!(nl) && nl.iters < 30
     end
 end
+
+@testset "NLP: top speed and downforce" begin
+    pl = NLPPlanner(demo_track(), Params(λ = 10.0)); RaceLine.step!(pl)
+    v = maximum(speeds(pl))
+    capped = NLPPlanner(demo_track(), Params(λ = 10.0, vmax = 0.8v)); RaceLine.step!(capped)
+    @test maximum(speeds(capped)) ≤ 0.8v * 1.001 && laptime(capped) > laptime(pl)
+    winged = NLPPlanner(demo_track(), Params(λ = 10.0, downforce = 0.01)); RaceLine.step!(winged)
+    @test winged.done && laptime(winged) < laptime(pl)
+end

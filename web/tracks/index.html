@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>drivobot, real tracks: the racing line against Verstappen's</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  :root { --rows: 4; }
+  @media (min-width: 600px) { :root { --rows: 3; } }   /* the track, 6 limits, what to show: 8 fields */
+  .toggles { flex-direction: row; gap: 14px; align-items: center; }
+  .toggles label { white-space: nowrap; }
+  .toggles input { width: auto; margin: 0 4px 0 0; vertical-align: middle; }
+  #map { flex: 1; min-height: 0; width: 100%; touch-action: none; cursor: grab; }
+  #plot { height: 130px; width: 100%; border-top: 1px solid #333; }
+  #credits { padding: 3px 10px 6px; font-size: 12px; color: #888; }
+  #credits a { color: #aaa; }
+  .key { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 4px 0 10px; }
+</style>
+</head>
+<body>
+<div id="status">Loading…</div>
+<form id="controls"></form>
+<canvas id="map"></canvas>
+<canvas id="plot"></canvas>
+<div id="credits">
+  Tracks: <a href="https://github.com/TUMFTM/racetrack-database">TUM racetrack database</a> (LGPL-3.0) ·
+  laps: <a href="https://openf1.org">OpenF1</a> (unofficial; not associated with Formula 1) ·
+  the planner: a point mass with downforce, one width per track (dashed), solved in your browser.
+  Scroll or pinch to zoom.
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

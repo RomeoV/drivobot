@@ -7,6 +7,8 @@ WebAssembly, in your browser.
 **[Try it →](https://romeov.github.io/drivobot/)** (Chrome/Edge 137+, Firefox 153+, Safari 27+)
 Or **[directly as WebAssembly →](https://romeov.github.io/drivobot/direct/)**: the planner compiled to
 WasmGC, without Linux ([Direct to WebAssembly](@ref)).
+Or **[on real tracks →](https://romeov.github.io/drivobot/tracks/)**: eleven Formula 1 circuits,
+against Max Verstappen's 2025 qualifying laps ([Real tracks](@ref)).
 
 | On a phone (the CI browser test) | One frame, as Julia draws it |
 |:--:|:--:|
